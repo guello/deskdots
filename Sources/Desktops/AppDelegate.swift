@@ -1,13 +1,14 @@
 import AppKit
 import SwiftUI
 
-@MainActor final class AppDelegate: NSObject, NSApplicationDelegate {
+@MainActor final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
   private let store = DesktopStore()
   private let hud = DesktopHUD()
   private let mover = WindowMover()
   private let monitor = SwitchMonitor()
   private var pending: [String: Int] = [:]
   private var settingsWindow: NSWindow?
+  private var tuningWindow: NSWindow?
   private var trustTask: Task<Void, Never>?
   private var correctionTask: Task<Void, Never>?
   private var swipe: (displayID: String, baseID: Int, progress: Double, endedAt: Date?)?
@@ -166,7 +167,7 @@ import SwiftUI
   private func showSettings() {
     store.reload()
     if settingsWindow == nil {
-      let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(store: store)))
+      let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(store: store) { [weak self] in self?.showTuning() }))
       window.title = "Desktops"
       window.styleMask = [.titled, .closable]
       window.isReleasedWhenClosed = false
@@ -175,5 +176,33 @@ import SwiftUI
     }
     NSApp.activate()
     settingsWindow?.makeKeyAndOrderFront(nil)
+  }
+
+  private func showTuning() {
+    if tuningWindow == nil {
+      let view = DotsTuningView(style: hud.style) { [weak self] step in self?.previewDots(step) }
+      let window = NSWindow(contentViewController: NSHostingController(rootView: view))
+      window.title = "Tune Dots"
+      window.styleMask = [.titled, .closable]
+      window.isReleasedWhenClosed = false
+      window.delegate = self
+      window.center()
+      tuningWindow = window
+    }
+    hud.isHeld = true
+    previewDots(0)
+    NSApp.activate()
+    tuningWindow?.makeKeyAndOrderFront(nil)
+  }
+
+  private func previewDots(_ step: Int) {
+    store.reload()
+    guard let display = store.activeDisplay else { return }
+    hud.preview(step, on: display)
+  }
+
+  func windowWillClose(_ notification: Notification) {
+    guard let window = notification.object as? NSWindow, window === tuningWindow else { return }
+    hud.isHeld = false
   }
 }

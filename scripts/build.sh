@@ -9,9 +9,10 @@ cd "$(dirname "$0")/.."
 swift build -c release
 app=.build/Desktops.app
 rm -rf "$app"
-mkdir -p "$app/Contents/MacOS"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$(swift build -c release --show-bin-path)/Desktops" "$app/Contents/MacOS/Desktops"
 cp Resources/Info.plist "$app/Contents/Info.plist"
+cp Resources/AppIcon.icns "$app/Contents/Resources/AppIcon.icns"
 identity=-
 if security find-certificate -c 'Desktops Local Signing' >/dev/null 2>&1; then
   identity='Desktops Local Signing'

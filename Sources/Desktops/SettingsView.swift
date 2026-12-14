@@ -2,11 +2,15 @@ import SwiftUI
 
 struct SettingsView: View {
   @Bindable var store: DesktopStore
+  let onTune: () -> Void
 
   var body: some View {
     Form {
       Section {
         Toggle("Show page dots when switching desktops", isOn: $store.showsDots)
+        LabeledContent("Dot style") {
+          Button("Tune…") { onTune() }
+        }
         Toggle("Open at login", isOn: Binding(get: { store.opensAtLogin }, set: { store.setOpensAtLogin($0) }))
       }
 

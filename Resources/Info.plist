@@ -8,6 +8,8 @@
   <string>Desktops</string>
   <key>CFBundleDisplayName</key>
   <string>Desktops</string>
+  <key>CFBundleIconFile</key>
+  <string>AppIcon</string>
   <key>CFBundleExecutable</key>
   <string>Desktops</string>
   <key>CFBundlePackageType</key>
