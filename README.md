@@ -9,7 +9,7 @@ A macOS menu-less agent app that shows iPhone-style page dots under the notch wh
 - The dots come down from under the notch, center first, and go back up into it when they hide.
 - The dots do not move. The current dot crossfades in place while the desktop slides, and the crossfade follows the fingers during a trackpad swipe.
 - The dots zoom when the pointer is on them, and a click on a dot switches to that desktop.
-- Settings > Dot style > Tune opens a window with sliders for the size, position, look, and motion of the dots. The dots stay visible while it is open, and Copy Values copies the result as Swift code for `PageDotsStyle.swift`.
+- Settings > Dot style > Tune opens a window with sliders for the size, position, look, and motion of the dots. The dots stay visible while it is open. The app keeps the changed values in `UserDefaults` after it quits, Reset returns to the built-in values, and Copy Values copies the current values as Swift code for `PageDotsStyle.swift`.
 - `⌃⌥←` and `⌃⌥→` move the focused window to the previous or next desktop. `⌃⌥1` to `⌃⌥9` move it to desktop N.
 - Open at login through `SMAppService`.
 

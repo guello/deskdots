@@ -57,6 +57,7 @@ enum PageDotsMetrics {
     hitPanel.animationBehavior = .none
     hitPanel.orderFrontRegardless()
     pin([hitPanel])
+    style.load()
     observeStyle()
     clickMonitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseUp) { [weak self] event in
       MainActor.assumeIsolated { self?.handleClick() }
@@ -185,6 +186,7 @@ enum PageDotsMetrics {
     } onChange: { [weak self] in
       Task { @MainActor in
         guard let self else { return }
+        self.style.save()
         self.renderAll()
         self.apply()
         self.observeStyle()
