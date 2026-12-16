@@ -1,0 +1,57 @@
+# Deskdots
+
+A macOS 27+ agent app in Swift 6 and SwiftPM. It shows page dots under the notch for the current desktop, and moves the focused window to another desktop.
+
+## Commands
+
+| Command                                               | Result                                                                                                    |
+| ----------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `swift build`                                         | Checks that the code compiles. It makes no app bundle.                                                    |
+| `swift test`                                          | Runs the tests of the logic that needs no screen.                                                         |
+| `swift format -i -r Package.swift Sources Tests`      | Formats the Swift code with the default rules of the toolchain.                                           |
+| `swift format lint -s -r Package.swift Sources Tests` | Checks the format and the style. It must print nothing.                                                   |
+| `Scripts/build.sh`                                    | Builds and signs the public version in `.build/Deskdots.app`.                                             |
+| `Scripts/build.sh --install`                          | Does the same, then quits the running app, replaces it in `/Applications` and opens it.                   |
+| `Scripts/build-icon.sh`                               | Compiles `Resources/AppIcon.icon` into `Assets.car` and `AppIcon.icns`. Run it only after an icon change. |
+
+- Add `--tune` to `Scripts/build.sh` for the Tune window. Use it for each install on the Mac of the owner, never for a release.
+- Name each Swift file after its main type, and each test file after the type that it tests.
+- After a behavior change, run the format check and the tests, install the app and give the user the hand checks that apply.
+
+## Rule files
+
+Before you start a task, read the file in each row that applies:
+
+| Work                                                            | Read                             |
+| --------------------------------------------------------------- | -------------------------------- |
+| Dots, slides, shortcuts, swipes, window moves or SkyLight calls | `.agents/rules/window-server.md` |
+| Events, timers, animation, or CPU, battery and memory use       | `.agents/rules/performance.md`   |
+| A check of a behavior change in the installed app               | `.agents/rules/hand-checks.md`   |
+
+## Constraints
+
+- At rest, the app must use no CPU time. Never add a timer, a poll or a key listener that runs when nothing changes.
+- Never move the current dot from a key press, because the system ignores some fast presses. Only a measured slide, a swipe or a space change moves it.
+- Use SkyLight calls only on the windows of this app, so that System Integrity Protection can stay on.
+- Add each new SkyLight function to `SkyLightIsAvailable`, so that the app shows a message when macOS removes it.
+- Keep the bundle ID `dev.guello.deskdots` and the certificate "Deskdots Local Signing". A change to one of them resets Accessibility access.
+- Keep `Scripts/build.sh` free of Xcode-only tools. Only the icon script can need Xcode.
+- Do not use the SwiftUI `@State` macro, because it needs Xcode. Put view state in `DesktopStore`.
+
+## Settings and dot style
+
+- `DotsStyle.swift` holds the default of each dot setting, with one `DotLook` for each state.
+- `DotLook.swift` holds the defaults that all states share, such as `borderWidth` and `shadowBlur`.
+- A new setting also needs a `Tunable` entry in `Tunable.swift`, or a `LookTunable` entry when each state has its own value.
+- The Tune window is an internal tool behind the `TUNING` flag. Do not document it as a feature of the public version.
+- Saved slider values win over the defaults, so a changed default can show no effect on this Mac.
+- Never delete the saved `dotStyle` values without a question first: they are the tuning of the user.
+
+## Tests on the live desktop
+
+- Ask before you send synthetic keys or mouse events. They switch the real desktops and can move the windows of the user.
+- Measure the motion of the dots on a screen recording. Logs show what the app sent, not what the screen showed.
+
+## Commits
+
+- Use Conventional Commits, such as `feat: keep tuned dot values after relaunch`.
