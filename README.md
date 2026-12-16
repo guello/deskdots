@@ -1,10 +1,14 @@
-# Deskdots
-
-A macOS app that shows iPhone-style page dots under the notch when you switch desktops.
+<div align="center">
+  <img src="Resources/Logo.svg" alt="Deskdots icon" width="128" height="128">
+  <h1>Deskdots</h1>
+  <p>macOS app that shows iPhone-style page dots under the notch when you switch desktops.</p>
+</div>
 
 - The current dot changes as the desktop slides. Click a dot to go to its desktop.
+- On a display without a notch, the dots show under the menu bar.
 - `⌃⌥←` and `⌃⌥→` move the focused window to the previous or next desktop. `⌃⌥1` to `⌃⌥9` move it to desktop N. You can change `⌃⌥` in the settings, or turn the shortcuts off.
-- Right-click the dots for the settings.
+- The Mac beeps when Deskdots cannot move the window, for example a full-screen window, or when desktop N is on another display.
+- Right-click the dots for the settings. When the dots are hidden or off, open Deskdots again from Spotlight or Finder.
 - The app opens at login. You can turn this off in the settings.
 
 ## Install
@@ -12,10 +16,14 @@ A macOS app that shows iPhone-style page dots under the notch when you switch de
 You need macOS 27 or later and the Xcode Command Line Tools.
 
 ```sh
+git clone https://github.com/guello/deskdots.git
+cd deskdots
 Scripts/build.sh --install
 ```
 
-Then turn on Deskdots in System Settings > Privacy & Security > Accessibility. For `⌃⌥1` to `⌃⌥9`, also turn on the "Switch to Desktop N" shortcuts in System Settings > Keyboard > Keyboard Shortcuts > Mission Control.
+Then turn on Deskdots in System Settings > Privacy & Security > Accessibility. Without this access, the dots still show when the desktop slides, but you cannot click a dot or move a window.
+
+For `⌃⌥1` to `⌃⌥9`, turn on the "Switch to Desktop N" shortcuts in System Settings > Keyboard > Keyboard Shortcuts > Mission Control.
 
 To keep Accessibility access after a rebuild, create a self-signed code signing certificate with the name "Deskdots Local Signing" in your login keychain.
 
