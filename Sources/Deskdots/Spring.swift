@@ -2,7 +2,8 @@ import Foundation
 
 struct Spring {
   private static let substep = 1.0 / 480
-  private static let threshold = 0.0005
+  private static let threshold = 0.002
+  private static let speedThreshold = 0.05
 
   private(set) var value: Double
   private(set) var target: Double
@@ -18,14 +19,15 @@ struct Spring {
 
   var isSettled: Bool { wait <= 0 && value == target && velocity == 0 }
 
-  mutating func set(_ value: Double) {
+  private mutating func set(_ value: Double) {
     self.value = value
     target = value
     velocity = 0
     wait = 0
   }
 
-  mutating func animate(to target: Double, duration: Double, bounce: Double = 0, delay: Double = 0) {
+  mutating func animate(to target: Double, duration: Double, bounce: Double = 0, delay: Double = 0)
+  {
     guard duration > 0 else { return set(target) }
     self.target = target
     self.duration = duration
@@ -49,7 +51,7 @@ struct Spring {
       value += velocity * step
       remaining -= step
     }
-    if abs(value - target) < Self.threshold && abs(velocity) < Self.threshold {
+    if abs(value - target) < Self.threshold && abs(velocity) < Self.speedThreshold {
       value = target
       velocity = 0
     }

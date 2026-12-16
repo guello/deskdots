@@ -1,11 +1,6 @@
 import AppKit
 import Carbon.HIToolbox
 
-enum SwitchTrigger: Equatable {
-  case step(Int)
-  case desktop(Int)
-}
-
 struct MissionControlShortcut {
   static let previousDesktop = 79
   static let nextDesktop = 81
@@ -27,17 +22,13 @@ struct MissionControlShortcut {
     read(all: loadTable(), id: id)
   }
 
-  static func triggers() -> [ShortcutKey: SwitchTrigger] {
+  static func triggers() -> Set<ShortcutKey> {
     let table = loadTable()
-    var result: [ShortcutKey: SwitchTrigger] = [:]
-    let entries = [(previousDesktop, SwitchTrigger.step(-1)), (nextDesktop, .step(1))]
-      + (1...9).map { (firstDesktop + $0 - 1, SwitchTrigger.desktop($0)) }
-    for (id, trigger) in entries {
-      if let shortcut = read(all: table, id: id) {
-        result[ShortcutKey(keyCode: shortcut.keyCode, flags: shortcut.flags)] = trigger
-      }
-    }
-    return result
+    let ids = [previousDesktop, nextDesktop] + (0..<9).map { firstDesktop + $0 }
+    return Set(
+      ids.compactMap { id in
+        read(all: table, id: id).map { ShortcutKey(keyCode: $0.keyCode, flags: $0.flags) }
+      })
   }
 
   private static func loadTable() -> [String: Any]? {
@@ -46,24 +37,31 @@ struct MissionControlShortcut {
     return CFPreferencesCopyAppValue("AppleSymbolicHotKeys" as CFString, domain) as? [String: Any]
   }
 
-  private static func read(all: [String: Any]?, id: Int) -> MissionControlShortcut? {
+  static func read(all: [String: Any]?, id: Int) -> MissionControlShortcut? {
     guard let entry = all?[String(id)] as? [String: Any] else {
       switch id {
-      case previousDesktop: return MissionControlShortcut(keyCode: CGKeyCode(kVK_LeftArrow), flags: [.maskControl, .maskSecondaryFn])
-      case nextDesktop: return MissionControlShortcut(keyCode: CGKeyCode(kVK_RightArrow), flags: [.maskControl, .maskSecondaryFn])
+      case previousDesktop:
+        return MissionControlShortcut(
+          keyCode: CGKeyCode(kVK_LeftArrow), flags: [.maskControl, .maskSecondaryFn])
+      case nextDesktop:
+        return MissionControlShortcut(
+          keyCode: CGKeyCode(kVK_RightArrow), flags: [.maskControl, .maskSecondaryFn])
       default: return nil
       }
     }
     guard (entry["enabled"] as? Bool) == true,
       let value = entry["value"] as? [String: Any],
-      let parameters = value["parameters"] as? [Int], parameters.count == 3
+      let parameters = value["parameters"] as? [Int], parameters.count == 3,
+      let keyCode = CGKeyCode(exactly: parameters[1]), let flags = UInt64(exactly: parameters[2])
     else { return nil }
-    return MissionControlShortcut(keyCode: CGKeyCode(parameters[1]), flags: CGEventFlags(rawValue: UInt64(parameters[2])))
+    return MissionControlShortcut(keyCode: keyCode, flags: CGEventFlags(rawValue: flags))
   }
 }
 
 struct ShortcutKey: Hashable {
-  private static let modifiers: CGEventFlags = [.maskControl, .maskAlternate, .maskCommand, .maskShift]
+  private static let modifiers: CGEventFlags = [
+    .maskControl, .maskAlternate, .maskCommand, .maskShift,
+  ]
 
   let keyCode: CGKeyCode
   let modifierBits: UInt64

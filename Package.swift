@@ -2,13 +2,16 @@
 import PackageDescription
 
 let package = Package(
-  name: "Desktops",
-  platforms: [.macOS(.v26)],
+  name: "Deskdots",
+  platforms: [.macOS("27.0")],
   targets: [
     .target(
       name: "SkyLight",
-      linkerSettings: [.unsafeFlags(["-F/System/Library/PrivateFrameworks", "-framework", "SkyLight"])]
+      linkerSettings: [
+        .unsafeFlags(["-F/System/Library/PrivateFrameworks", "-framework", "SkyLight"])
+      ]
     ),
-    .executableTarget(name: "Desktops", dependencies: ["SkyLight"]),
+    .executableTarget(name: "Deskdots", dependencies: ["SkyLight"]),
+    .testTarget(name: "DeskdotsTests", dependencies: ["Deskdots"]),
   ]
 )
