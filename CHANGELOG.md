@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.0](https://github.com/guello/deskdots/compare/v0.2.0...v0.3.0) (2026-12-17)
+
+
+### Features
+
+* add Liquid Glass press effect to dots ([6138030](https://github.com/guello/deskdots/commit/61380304920236bf10aac2093e6c587f2f963445))
+
 ## [0.2.0](https://github.com/guello/deskdots/compare/v0.1.0...v0.2.0) (2026-12-17)
 
 
