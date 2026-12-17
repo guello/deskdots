@@ -12,7 +12,7 @@ A macOS 27+ agent app in Swift 6 and SwiftPM. It shows page dots under the notch
 | `swift format lint -s -r Package.swift Sources Tests` | Checks the format and the style. It must print nothing.                                                   |
 | `Scripts/build.sh`                                    | Builds and signs the public version in `.build/Deskdots.app`.                                             |
 | `Scripts/build.sh --install`                          | Does the same, then quits the running app, replaces it in `/Applications` and opens it.                   |
-| `Scripts/build-icon.sh`                               | Compiles `Resources/AppIcon.icon` into `Assets.car` and `AppIcon.icns`. Run it only after an icon change. |
+| `Scripts/build-icon.sh`                               | Compiles `Resources/AppIcon.icon` into `Assets.car`. Run it only after an icon change.                    |
 
 - Add `--tune` to `Scripts/build.sh` for the Tune window. Use it for each install on the Mac of the owner, never for a release.
 - Name each Swift file after its main type, and each test file after the type that it tests.

@@ -8,7 +8,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 install=false
-flags=(-c release)
+flags=(-c release -Xswiftc -Osize)
 for argument in "$@"; do
   case $argument in
     --tune) flags+=(-Xswiftc -DTUNING) ;;
@@ -25,9 +25,9 @@ app=.build/Deskdots.app
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$(swift build "${flags[@]}" --show-bin-path)/Deskdots" "$app/Contents/MacOS/Deskdots"
-strip -S "$app/Contents/MacOS/Deskdots"
+strip "$app/Contents/MacOS/Deskdots"
 cp Resources/Info.plist "$app/Contents/Info.plist"
-cp Resources/AppIcon.icns Resources/Assets.car "$app/Contents/Resources/"
+cp Resources/Assets.car "$app/Contents/Resources/"
 identity=-
 if security find-certificate -c 'Deskdots Local Signing' >/dev/null 2>&1; then
   identity='Deskdots Local Signing'
