@@ -42,7 +42,8 @@ Before you start a task, read the file in each row that applies:
 ## Settings and dot style
 
 - `ThemeLook.swift` holds the light and the dark look: one `DotLook` for each dot state.
-- The capsule is an `NSGlassEffectView`, so that its glass is the glass of macOS. Give it no color, filter or tuned value of our own.
+- The capsule is an `NSGlassEffectView`, so that its glass is the glass of macOS. Give it no color, filter or tuned value of our own, except the `press` settings.
+- Keep the default of each `press` setting at 1, which is the press effect of macOS with no change.
 - `DotsStyle.swift` holds the settings that both themes share, such as sizes and timing. `DotLook.swift` holds the defaults that all states share.
 - A new setting also needs a `Tunable` entry in `Tunable.swift`, or a `LookTunable` entry when each state has its own value.
 - `AppearanceSwitcher` selects the theme. It is the only code that sets `NSApp.appearance`.

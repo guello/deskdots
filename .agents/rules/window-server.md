@@ -2,7 +2,7 @@
 
 Scope: `Sources/SkyLight` and these files of `Sources/Deskdots`:
 
-- Dot windows: `DesktopHUD.swift`, `OverlayWindow.swift`, `OverlayPanel.swift`, `DotView.swift`, `DotLayer.swift`, `GlassTint.swift`.
+- Dot windows: `DesktopHUD.swift`, `OverlayWindow.swift`, `OverlayPanel.swift`, `DotView.swift`, `DotLayer.swift`, `GlassFlex.swift`, `GlassTint.swift`, `PressGlow.swift`.
 - Slides and input: `AppDelegate.swift`, `Trip.swift`, `Slide.swift`, `SlideTracker.swift`, `SwitchMonitor.swift`, `MissionControlShortcut.swift`, `DisplaySpaces.swift`.
 - Window moves: `WindowMover.swift`, `MoveKeys.swift`.
 
@@ -33,6 +33,13 @@ A click on a dot starts a `Trip`. The first measured slide lights the clicked do
 - macOS saves its Liquid Glass slider as the global default `NSGlassTintAmount`, from 0 to 1. The same key in the defaults of an app wins over it.
 - AppKit reads a new value only after the local notification `NSGlassEffectDiffusionDidChangeNotification`. `GlassTint.use` posts it.
 - The value applies to all glass of the app, also in the settings window.
+- The press and drag effect is `effectIsInteractive` of `NSGlassEffectView`. Its gesture recognizer needs the mouse events in the window of the capsule.
+- The hit panel gets the mouse, so `OverlayWindow.send` gives the capsule a copy of each event. The copy stays in the app.
+- Always send the mouse up, also when the dots hide or the menu opens during a press. If not, the glass keeps its glow.
+- The glass stretches its content holder during a press. `GlassFlex` reads that frame, and the dots follow it.
+- `PressGlow` finds the two glow layers by their private names, `FlexInteraction.BigGlow` and `FlexInteraction.LittleGlow`. When macOS renames them, the glow settings have no effect.
+- Change the strength and size of a glow only on its superlayer. macOS writes the opacity and the frame of the glow layer itself.
+- `GlassFlex` changes the growth with the `sublayerTransform` of the glass layer, which macOS does not use.
 - To check the glass, capture the capsule and an `NSGlassEffectView` of the same size on the same pattern, and compare the pixels.
 - `DotLayer` cuts fill and border with one round mask, and draws each of them 1 point past it. A second round edge makes the dots look jagged.
 - Pin each new overlay window with `DesktopHUD.pin`, or it slides away with the desktop.

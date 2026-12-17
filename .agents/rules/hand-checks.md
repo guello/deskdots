@@ -18,6 +18,11 @@ Scope: each change to the behavior of the app. Give the user only the checks tha
 ## Pointer and menus
 
 - Point at the dots. The capsule grows smoothly, the dot under the pointer gets brighter, and the dots stay while the pointer is on them.
+- Press the capsule and drag, in Light and in Dark. The glass grows, a glow follows the pointer, and the dots grow with the glass, as in the Liquid Glass preview of System Settings.
+- In the Tune window, change each Press effect slider, then press the capsule and drag. Set the sliders to 1 again: the effect of macOS comes back.
+- Drag out of the capsule and hold. The dots stay. Release the button there: the glow fades, no desktop changes, and the dots go up after the linger time.
+- Press a dot, drag to another dot and release. The Mac goes to the dot under the pointer.
+- Click a dot and look at the capsule during the slide. The glow fades and does not stay until the slide ends.
 - Click another dot. The clicked dot lights when the slide starts.
 - With the "Switch to Desktop" shortcuts off, click a dot two desktops away. The Mac makes one continuous slide, and no dot between them lights.
 - Click a dot two desktops away, then click a different dot before the slide ends. The Mac goes to the second dot.

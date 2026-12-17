@@ -131,6 +131,21 @@
             name: "hoverBounce", label: "Zoom bounce", range: 0...0.6, step: 0.01,
             keyPath: \.hoverBounce),
         ]),
+      TunableSection(
+        title: "Press effect (1 = macOS)",
+        items: [
+          Tunable(
+            name: "pressGrowth", label: "Growth", range: 0...5, step: 0.1, keyPath: \.pressGrowth),
+          Tunable(
+            name: "pressGlow", label: "Capsule glow", range: 0...1, step: 0.01,
+            keyPath: \.pressGlow),
+          Tunable(
+            name: "pressPointerGlow", label: "Pointer glow", range: 0...1, step: 0.01,
+            keyPath: \.pressPointerGlow),
+          Tunable(
+            name: "pressPointerGlowSize", label: "Pointer glow size", range: 0.25...3, step: 0.05,
+            keyPath: \.pressPointerGlowSize),
+        ]),
     ]
   }
 }

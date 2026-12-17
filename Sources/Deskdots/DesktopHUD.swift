@@ -68,6 +68,8 @@ private final class HitView: NSView {
   private static let hoverIndexDuration = 0.15
   private static let lightDuration = 0.05
   private static let glassMargin = 24.0
+  private static let flexRest = 0.1
+  private static let flexPeak = 0.05
 
   let style = DotsStyle()
   var onSelect: ((Space, DisplaySpaces) -> Void)?
@@ -88,6 +90,10 @@ private final class HitView: NSView {
   private var isHovered = false
   private var isMenuOpen = false
   private var isHeld = false
+  private var isPressed = false
+  private var flex: GlassFlex
+  private var glow = PressGlow.system
+  private var flexEnd: CFTimeInterval = 0
   private var lingerEnd: CFTimeInterval = 0
   private var hoveredIndex: Int?
   private var hideTask: Task<Void, Never>?
@@ -102,7 +108,11 @@ private final class HitView: NSView {
     space = SLSSpaceCreate(connection, 1, 0)
     SLSSpaceSetAbsoluteLevel(connection, space, 1)
     SLSShowSpaces(connection, [NSNumber(value: space)] as CFArray)
-    capsule = OverlayWindow(NSGlassEffectView(), level: level)
+    let glass = NSGlassEffectView()
+    glass.contentView = NSView()
+    glass.effectIsInteractive = true
+    capsule = OverlayWindow(glass, level: level)
+    flex = GlassFlex(glass)
     hitPanel = NSPanel(
       contentRect: NSRect(x: 0, y: 0, width: 1, height: 1),
       styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
@@ -122,7 +132,7 @@ private final class HitView: NSView {
     observeStyle()
     hitView.onPointer = { [weak self] in self?.trackPointer() }
     clickMonitor = NSEvent.addLocalMonitorForEvents(matching: [
-      .leftMouseDown, .leftMouseUp, .rightMouseDown,
+      .leftMouseDown, .leftMouseDragged, .leftMouseUp, .rightMouseDown,
     ]) { [weak self] event in
       let type = event.type
       let control = event.modifierFlags.contains(.control)
@@ -248,6 +258,7 @@ private final class HitView: NSView {
   }
 
   private func hide() {
+    endPress()
     setHovered(false)
     setHoveredIndex(nil)
     setShown(false)
@@ -334,7 +345,8 @@ private final class HitView: NSView {
   }
 
   private func windowSize(width: Double, height: Double, shift: Double = 0) -> CGSize {
-    let zoom = max(style.hoverScale, 1) * 1.5 - 0.5
+    let growth = max(style.pressGrowth - 1, 0) * Self.flexPeak
+    let zoom = max(style.hoverScale, 1) * 1.5 - 0.5 + growth
     return CGSize(
       width: 2 * (width * zoom + shift * (zoom - 1) + 2).rounded(.up),
       height: 2 * (height * zoom + 2).rounded(.up))
@@ -362,7 +374,8 @@ private final class HitView: NSView {
     }
     trackPointer()
     apply()
-    if presence.isSettled, dots.allSatisfy(\.isSettled) {
+    followGlass(at: now)
+    if presence.isSettled, dots.allSatisfy(\.isSettled), now >= flexEnd {
       timer?.invalidate()
       timer = nil
     }
@@ -382,6 +395,24 @@ private final class HitView: NSView {
     frame.commit()
   }
 
+  private func followGlass(at now: CFTimeInterval) {
+    let glass = capsule.content
+    if style.glow != .system || glow != .system {
+      glow = style.glow
+      if glow.apply(to: glass) { flexEnd = now + Self.flexRest }
+    }
+    let flex = GlassFlex(glass)
+    guard flex != self.flex else { return }
+    self.flex = flex
+    flexEnd = now + Self.flexRest
+    let grown = flex.grown(by: style.pressGrowth)
+    if let layer = glass.layer { layer.sublayerTransform = grown.correction(of: flex, in: layer) }
+    for (index, dot) in dots.enumerated() {
+      let transform = grown.transform(at: offset(of: index))
+      for window in dot.windows { window.content.layer?.sublayerTransform = transform }
+    }
+  }
+
   private var hitRect: CGRect {
     let size = style.capsuleSize(count: dots.count)
     let width = size.width * zoom
@@ -394,11 +425,13 @@ private final class HitView: NSView {
 
   private func trackPointer() {
     guard isShown, !isMenuOpen else { return }
+    if isPressed, NSEvent.pressedMouseButtons & 1 == 0 { endPress() }
     let location = NSEvent.mouseLocation
     let inside = hitRect.contains(location)
-    if inside != isHovered {
-      setHovered(inside)
-      if !inside { scheduleHide() }
+    let hovered = inside || isPressed
+    if hovered != isHovered {
+      setHovered(hovered)
+      if !hovered { scheduleHide() }
     }
     setHoveredIndex(inside ? dotIndex(at: location) : nil)
   }
@@ -450,8 +483,36 @@ private final class HitView: NSView {
       showMenu(menu)
       return true
     }
-    if type == .leftMouseUp, !control { select() }
+    switch type {
+    case .leftMouseDown where isHovered:
+      isPressed = true
+      pressGlass(type)
+    case .leftMouseDragged where isPressed:
+      pressGlass(type)
+      trackPointer()
+    case .leftMouseUp:
+      if !control { select() }
+      endPress()
+      trackPointer()
+    default: break
+    }
     return false
+  }
+
+  private func endPress() {
+    guard isPressed else { return }
+    isPressed = false
+    pressGlass(.leftMouseUp)
+  }
+
+  private func pressGlass(_ type: NSEvent.EventType) {
+    let pointer = NSEvent.mouseLocation
+    let center = anchor(at: 0)
+    let point = CGPoint(
+      x: center.x + (pointer.x - center.x) / zoom, y: center.y + (pointer.y - center.y) / zoom)
+    capsule.send(type, at: point)
+    flexEnd = CACurrentMediaTime() + Self.flexRest
+    startDriver()
   }
 
   private func select() {
@@ -461,6 +522,7 @@ private final class HitView: NSView {
   }
 
   private func showMenu(_ menu: NSMenu) {
+    endPress()
     isMenuOpen = true
     hideTask?.cancel()
     menu.popUp(

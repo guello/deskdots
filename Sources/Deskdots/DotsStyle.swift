@@ -43,8 +43,16 @@ extension Theme {
   var hoverScale: Double = 1.05
   var hoverDuration: Double = 0.25
   var hoverBounce: Double = 0.35
+  var pressGrowth: Double = 1
+  var pressGlow: Double = 1
+  var pressPointerGlow: Double = 1
+  var pressPointerGlowSize: Double = 1
 
   var look: ThemeLook { self[keyPath: theme.look] }
+
+  var glow: PressGlow {
+    PressGlow(capsule: pressGlow, pointer: pressPointerGlow, pointerSize: pressPointerGlowSize)
+  }
 
   func capsuleSize(count: Int) -> CGSize {
     let row = Double(count) * dot + Double(max(count - 1, 0)) * spacing

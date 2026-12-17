@@ -11,6 +11,7 @@ Scope: code that runs on events, timers or animation, and each CPU, battery or m
 ## Rules
 
 - Stop the timer of `DesktopHUD` when all springs are settled, also while the dots are visible.
+- During a press, follow the glass only until its stretch rests for 0.1 s. A held press with no motion then uses no timer.
 - Follow the pointer with the tracking area of the hit panel, never with a timer.
 - Keep the pointer check in `scheduleHide`. It hides the dots when the system sends no exit event.
 - Read the `NSScreen` values once per `show`. A lookup in each frame was almost half of the timer work.

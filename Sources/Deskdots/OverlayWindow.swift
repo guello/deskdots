@@ -101,6 +101,15 @@ import SkyLight
     self.alpha = visible
   }
 
+  func send(_ type: NSEvent.EventType, at point: CGPoint) {
+    let event = NSEvent.mouseEvent(
+      with: type, location: CGPoint(x: point.x - rest.minX, y: point.y - rest.minY),
+      modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+      windowNumber: panel.windowNumber, context: nil, eventNumber: 0, clickCount: 1,
+      pressure: type == .leftMouseUp ? 0 : 1)
+    if let event { panel.sendEvent(event) }
+  }
+
   func forgetDrop() { drop = nil }
 
   func close() {
