@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.0](https://github.com/guello/deskdots/compare/v0.1.0...v0.2.0) (2026-12-17)
+
+
+### Features
+
+* match dots to macOS appearance and Liquid Glass ([7badb39](https://github.com/guello/deskdots/commit/7badb3958b4db32b4d4f9582314d3d946f5b890e))
+
 ## 0.1.0 (2026-12-17)
 
 
