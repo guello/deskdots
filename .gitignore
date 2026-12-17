@@ -1,3 +1,4 @@
 .agents/plans/
 .agents/skills/
 .build/
+node_modules/

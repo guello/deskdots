@@ -6,8 +6,9 @@ A macOS 27+ agent app in Swift 6 and SwiftPM. It shows page dots under the notch
 
 | Command                                               | Result                                                                                                    |
 | ----------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `pnpm install`                                        | Installs commitlint and turns on the Git hooks in `.githooks/`.                                           |
 | `swift build`                                         | Checks that the code compiles. It makes no app bundle.                                                    |
-| `swift test`                                          | Runs the tests of the logic that needs no screen.                                                         |
+| `swift test`                                          | Runs the tests of the logic that needs no screen. It needs Xcode.                                         |
 | `swift format -i -r Package.swift Sources Tests`      | Formats the Swift code with the default rules of the toolchain.                                           |
 | `swift format lint -s -r Package.swift Sources Tests` | Checks the format and the style. It must print nothing.                                                   |
 | `Scripts/build.sh`                                    | Builds and signs the public version in `.build/Deskdots.app`.                                             |
@@ -56,3 +57,13 @@ Before you start a task, read the file in each row that applies:
 ## Commits
 
 - Use Conventional Commits, such as `feat: keep tuned dot values after relaunch`.
+- `commitlint.config.ts` holds the permitted scopes. The header and each body line have at most 72 characters.
+
+## Releases
+
+1. Each push to `main` updates one release pull request with the next version, `CHANGELOG.md` and `Info.plist`. Never edit these by hand.
+2. A merge of that pull request starts the build in `release.yml`, which signs the app and publishes the release.
+
+- Only `feat`, `fix`, `perf` and `revert` commits show in the changelog, so write their headers for a user of the app.
+- The `release` environment holds `SIGNING_CERTIFICATE` and `SIGNING_CERTIFICATE_PASSWORD`. Use them in no other workflow or job.
+- A published release cannot change. To correct one, release a new version.

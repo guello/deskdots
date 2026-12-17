@@ -1,0 +1,5 @@
+#!/bin/sh
+
+set -eu
+
+swift format lint -s -r Package.swift Sources Tests

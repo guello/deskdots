@@ -13,7 +13,13 @@
 
 ## Install
 
-You need macOS 27 or later and the Xcode Command Line Tools.
+You need macOS 27 or later.
+
+1. Download `Deskdots.zip` from the [latest release](https://github.com/guello/deskdots/releases/latest) and open it.
+2. Move Deskdots to the Applications folder and open it. macOS blocks it, because Apple has not notarized the app.
+3. Click Open Anyway in System Settings > Privacy & Security.
+
+To build the app yourself, you need the Xcode Command Line Tools:
 
 ```sh
 git clone https://github.com/guello/deskdots.git

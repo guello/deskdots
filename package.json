@@ -1,0 +1,14 @@
+{
+  "name": "deskdots",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "prepare": "git config core.hooksPath .githooks"
+  },
+  "devDependencies": {
+    "@commitlint/cli": "^21.3.0",
+    "@guello/commitlint-config": "^0.1.0"
+  },
+  "packageManager": "pnpm@12.21.0"
+}
