@@ -9,24 +9,34 @@ private final class SentinelWindow: NSWindow {
 
 @MainActor final class SlideTracker {
   var onMove: ((String, Int) -> Void)?
+  var isHeld = false
 
-  private struct Slot {
+  private struct Sentinel {
+    let window: SentinelWindow
     let display: String
-    let index: Int
+    let spaceID: Int
     let slot: Int
   }
 
-  private static let count = 8
-  private static let settleDelay = 0.5
-  private static let coalesceDelay = 0.006
+  private struct Desktop {
+    let space: Space
+    var visible: Set<Int> = []
+    var measured: Set<Int> = []
+  }
 
-  private var layout: [String: [Int]] = [:]
+  private static let edgeInset = 0.025
+  private static let settleDelay = 0.5
+  private static let coalesceDelay = 0.004
+  private static let restDelay = 0.3
+  private static let reportDelay = 1.5
+
+  private var layout: [String: [Space]] = [:]
   private var frames: [String: CGRect] = [:]
-  private var windows: [ObjectIdentifier: SentinelWindow] = [:]
-  private var slots: [ObjectIdentifier: Slot] = [:]
-  private var visible: [String: [Int: Set<Int>]] = [:]
-  private var lastChange: [String: Slot] = [:]
-  private var positions: [String: Double] = [:]
+  private var sentinels: [ObjectIdentifier: Sentinel] = [:]
+  private var desktops: [String: [Desktop]] = [:]
+  private var changed: [String: Set<Int>] = [:]
+  private var current: [String: Int] = [:]
+  private var slides: [String: (slide: Slide, time: CFTimeInterval)] = [:]
   private var settledAt: CFTimeInterval = 0
   private var isFlushScheduled = false
 
@@ -42,49 +52,72 @@ private final class SentinelWindow: NSWindow {
 
   func update(_ displays: [DisplaySpaces]) {
     let wanted = Dictionary(
-      displays.map { ($0.id, $0.spaces.map(\.id)) }, uniquingKeysWith: { first, _ in first })
+      displays.map { ($0.id, $0.spaces) }, uniquingKeysWith: { first, _ in first })
     let wantedFrames = Dictionary(
       displays.compactMap { display in display.screen.map { (display.id, $0.frame) } },
       uniquingKeysWith: { first, _ in first })
     guard wanted != layout || wantedFrames != frames else { return }
+    let moved = desktops.keys.filter { frames[$0] != wantedFrames[$0] }
+    let kept = desktops.filter { !moved.contains($0.key) }
     layout = wanted
     frames = wantedFrames
-    for window in windows.values {
-      window.orderOut(nil)
-      window.close()
+    for (id, sentinel) in sentinels
+    where moved.contains(sentinel.display)
+      || wanted[sentinel.display]?.contains(where: { $0.id == sentinel.spaceID }) != true
+    {
+      sentinel.window.orderOut(nil)
+      sentinel.window.close()
+      sentinels[id] = nil
     }
-    windows = [:]
-    slots = [:]
-    visible = [:]
-    lastChange = [:]
+    changed = [:]
     settledAt = CACurrentMediaTime() + Self.settleDelay
-    settle(displays)
     for display in displays {
+      let old = kept[display.id] ?? []
+      desktops[display.id] = display.spaces.map { space in
+        old.first { $0.space.id == space.id } ?? Desktop(space: space)
+      }
+      settle(display)
       guard let frame = wantedFrames[display.id] else { continue }
-      for (index, space) in display.spaces.enumerated() where !space.isFullScreen {
-        visible[display.id, default: [:]][index] = []
-        for slot in 0..<Self.count {
-          let window = makeWindow(
-            at: CGPoint(x: frame.minX + frame.width * Self.fraction(slot), y: frame.maxY - 1))
-          window.orderFrontRegardless()
-          SLSMoveWindowsToManagedSpace(
-            CGSMainConnectionID(), [NSNumber(value: window.windowNumber)] as CFArray,
-            UInt64(space.id))
-          slots[ObjectIdentifier(window)] = Slot(display: display.id, index: index, slot: slot)
-          windows[ObjectIdentifier(window)] = window
-        }
+      for space in display.spaces where !old.contains(where: { $0.space.id == space.id }) {
+        addSentinels(to: space, on: display.id, frame: frame)
       }
     }
+    desktops = desktops.filter { wanted[$0.key] != nil }
   }
 
-  func settle(_ displays: [DisplaySpaces]) {
-    for display in displays {
-      positions[display.id] = Double(display.spaces.firstIndex { $0.id == display.currentID } ?? 0)
+  private func addSentinels(to space: Space, on display: String, frame: CGRect) {
+    let windows = (0..<Slide.slots).map { slot in
+      let window = makeWindow(
+        at: CGPoint(x: frame.minX + frame.width * Self.fraction(slot), y: frame.maxY - 1))
+      sentinels[ObjectIdentifier(window)] = Sentinel(
+        window: window, display: display, spaceID: space.id, slot: slot)
+      window.orderFrontRegardless()
+      return NSNumber(value: window.windowNumber)
     }
+    SLSMoveWindowsToManagedSpace(CGSMainConnectionID(), windows as CFArray, UInt64(space.id))
+  }
+
+  func settle(_ display: DisplaySpaces) {
+    current[display.id] = display.currentIndex
+    slides[display.id] = nil
+  }
+
+  func index(on display: DisplaySpaces) -> Int {
+    guard let index = current[display.id], display.spaces.indices.contains(index),
+      isHeld
+        || slides[display.id].map({ CACurrentMediaTime() - $0.time < Self.reportDelay }) == true
+    else { return display.currentIndex }
+    return index
+  }
+
+  func isMoving(on display: String) -> Bool {
+    guard !isHeld else { return true }
+    guard let last = slides[display] else { return false }
+    return last.slide.isBetweenDesktops && CACurrentMediaTime() - last.time < Self.restDelay
   }
 
   private static func fraction(_ slot: Int) -> Double {
-    (Double(slot) + 0.5) / Double(count)
+    edgeInset + Double(slot) / Double(Slide.slots - 1) * (1 - 2 * edgeInset)
   }
 
   private func makeWindow(at origin: CGPoint) -> SentinelWindow {
@@ -104,16 +137,15 @@ private final class SentinelWindow: NSWindow {
   }
 
   private func handle(_ id: ObjectIdentifier) {
-    guard let window = windows[id], let slot = slots[id] else { return }
-    var set = visible[slot.display]?[slot.index] ?? []
-    if window.occlusionState.contains(.visible) {
-      set.insert(slot.slot)
+    guard let sentinel = sentinels[id],
+      let index = layout[sentinel.display]?.firstIndex(where: { $0.id == sentinel.spaceID })
+    else { return }
+    if sentinel.window.occlusionState.contains(.visible) {
+      desktops[sentinel.display]?[index].visible.insert(sentinel.slot)
     } else {
-      set.remove(slot.slot)
+      desktops[sentinel.display]?[index].visible.remove(sentinel.slot)
     }
-    visible[slot.display, default: [:]][slot.index] = set
-    guard CACurrentMediaTime() >= settledAt else { return }
-    lastChange[slot.display] = slot
+    changed[sentinel.display, default: []].insert(index)
     guard !isFlushScheduled else { return }
     isFlushScheduled = true
     DispatchQueue.main.asyncAfter(deadline: .now() + Self.coalesceDelay) { [weak self] in
@@ -123,32 +155,27 @@ private final class SentinelWindow: NSWindow {
 
   private func flush() {
     isFlushScheduled = false
-    let changes = lastChange
-    lastChange = [:]
-    for (display, slot) in changes {
-      guard
-        let position = Self.position(
-          of: visible[display]?[slot.index] ?? [], changed: slot.slot, on: slot.index),
-        let last = positions[display], position != last
+    let now = CACurrentMediaTime()
+    for (display, indices) in changed {
+      let found = indices.sorted().compactMap { measure(display, $0) }
+      guard now >= settledAt, let slide = found.last(where: \.isForward) ?? found.first
       else { continue }
-      let target = Int(position.rounded(position > last ? .up : .down))
-      guard visible[display]?[target]?.isEmpty != true else { continue }
-      positions[display] = position
+      let target = slide.target(from: current[display] ?? slide.target, isHeld: isHeld)
+      current[display] = target
+      slides[display] = (slide, now)
       onMove?(display, target)
     }
+    changed = [:]
   }
 
-  static func position(of visible: Set<Int>, changed: Int, on index: Int) -> Double? {
-    guard !visible.isEmpty else { return nil }
-    if visible.count == count { return Double(index) }
-    if visible == Set(0..<visible.count), [visible.count - 1, visible.count].contains(changed) {
-      return Double(index) - 1 + fraction(changed)
-    }
-    if visible == Set((count - visible.count)..<count),
-      [count - visible.count - 1, count - visible.count].contains(changed)
-    {
-      return Double(index) + fraction(changed)
-    }
-    return nil
+  private func measure(_ display: String, _ index: Int) -> Slide? {
+    guard let desktop = desktops[display]?[index] else { return nil }
+    desktops[display]?[index].measured = desktop.visible
+    guard let slide = Slide(from: desktop.measured, to: desktop.visible, on: index),
+      let all = desktops[display], all.indices.contains(slide.target)
+    else { return nil }
+    let target = all[slide.target]
+    return isMoving(on: display) || target.space.isFullScreen || !target.visible.isEmpty
+      ? slide : nil
   }
 }

@@ -31,7 +31,7 @@ Before you start a task, read the file in each row that applies:
 ## Constraints
 
 - At rest, the app must use no CPU time. Never add a timer, a poll or a key listener that runs when nothing changes.
-- Never move the current dot from a key press, because the system ignores some fast presses. Only a measured slide, a swipe or a space change moves it.
+- Never move the current dot from a key press, because the system ignores some fast presses. Only a measured slide or a space change moves it.
 - Use SkyLight calls only on the windows of this app, so that System Integrity Protection can stay on.
 - Add each new SkyLight function to `SkyLightIsAvailable`, so that the app shows a message when macOS removes it.
 - Keep the bundle ID `dev.guello.deskdots` and the certificate "Deskdots Local Signing". A change to one of them resets Accessibility access.
@@ -42,10 +42,11 @@ Before you start a task, read the file in each row that applies:
 
 - `DotsStyle.swift` holds the default of each dot setting, with one `DotLook` for each state.
 - `DotLook.swift` holds the defaults that all states share, such as `borderWidth` and `shadowBlur`.
+- `CapsuleLook` in `CapsuleLayer.swift` holds the defaults of the glass capsule behind the dots.
 - A new setting also needs a `Tunable` entry in `Tunable.swift`, or a `LookTunable` entry when each state has its own value.
-- The Tune window is an internal tool behind the `TUNING` flag. Do not document it as a feature of the public version.
+- The Tune window is an internal tool. Keep its code inside `#if TUNING`, and do not document it as a feature of the public version.
 - Saved slider values win over the defaults, so a changed default can show no effect on this Mac.
-- Never delete the saved `dotStyle` values without a question first: they are the tuning of the user.
+- Never delete the saved `style` values without a question first: they are the tuning of the user.
 
 ## Tests on the live desktop
 

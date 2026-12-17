@@ -18,27 +18,28 @@ import Observation
 }
 
 @MainActor @Observable final class DotsStyle {
-  private static let defaultsKey = "dotStyle"
+  private static let defaultsKey = "style"
 
-  var dot: Double = 12
-  var spacing: Double = 12
-  var notchGap: Double = 18
-  var inactive = DotLook(fill: .gray(0.838, 0.501), border: .gray(0, 0.1), shadow: .gray(0, 0.15))
-  var hovered = DotLook(fill: .gray(0.919, 0.667), border: .gray(0, 0.2), shadow: .gray(0, 0.15))
-  var active = DotLook(fill: .gray(0.996, 0.975), border: .gray(0, 0.3), shadow: .gray(0, 0.15))
+  var dot: Double = 6.5
+  var spacing: Double = 7.5
+  var notchGap: Double = 21
+  var capsule = CapsuleLook()
+  var inactive = DotLook(fill: .gray(1, 0.44))
+  var hovered = DotLook(fill: .gray(1, 0.7))
+  var active = DotLook(fill: .gray(1, 1))
   var appearDuration: Double = 0.3
   var appearBounce: Double = 0.3
   var drop: Double = 21
-  var stagger: Double = 0.025
-  var changeDuration: Double = 0.3
+  var changeDuration: Double = 0.15
   var hideDuration: Double = 0.35
   var linger: Double = 2
-  var hoverScale: Double = 1.1
+  var hoverScale: Double = 1.05
   var hoverDuration: Double = 0.25
   var hoverBounce: Double = 0.35
 
-  func rowWidth(count: Int) -> Double {
-    Double(count) * dot + Double(max(count - 1, 0)) * spacing
+  func capsuleSize(count: Int) -> CGSize {
+    let row = Double(count) * dot + Double(max(count - 1, 0)) * spacing
+    return CGSize(width: max(row + 2 * capsule.padding, capsule.height), height: capsule.height)
   }
 
   func load() {

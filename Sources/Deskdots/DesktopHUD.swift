@@ -8,19 +8,32 @@ extension NSScreen {
   }
 }
 
+private struct ScreenShape: Equatable {
+  var midX: CGFloat = 0
+  var top: CGFloat = 0
+  var menuBarBottom: CGFloat = 0
+  var scale: CGFloat = 2
+  var frameInterval = 1.0 / 60
+
+  init() {}
+
+  init(_ screen: NSScreen) {
+    midX = screen.frame.midX
+    top = NSScreen.screens[0].frame.maxY
+    menuBarBottom = screen.frame.maxY - screen.notchBottomInset
+    scale = screen.backingScaleFactor
+    frameInterval = 1 / Double(max(screen.maximumFramesPerSecond, 60))
+  }
+}
+
 @MainActor private struct Dot {
-  let inactive: DotWindow
-  let hovered: DotWindow
-  let active: DotWindow
-  var presence: Spring
+  let windows: [OverlayWindow<DotLayer>]
   var activation = Spring(0)
   var hover = Spring(0)
 
-  var windows: [DotWindow] { [inactive, hovered, active] }
-  var isSettled: Bool { presence.isSettled && activation.isSettled && hover.isSettled }
+  var isSettled: Bool { activation.isSettled && hover.isSettled }
 
   func alphas(_ style: DotsStyle) -> [Double] {
-    let shown = min(max(presence.value, 0), 1)
     let active = min(max(activation.value, 0), 1)
     let hovered = (1 - active) * min(max(hover.value, 0), 1)
     let inactive = 1 - active - hovered
@@ -28,7 +41,7 @@ extension NSScreen {
     let hoveredAlpha = behindActive > 0 ? hovered / behindActive : 0
     let behindBoth = behindActive * (1 - hoveredAlpha * style.hovered.fill.opacity)
     let inactiveAlpha = behindBoth > 0 ? inactive / behindBoth : 0
-    return [inactiveAlpha, hoveredAlpha, active].map { $0 * shown }
+    return [inactiveAlpha, hoveredAlpha, active]
   }
 }
 
@@ -52,10 +65,8 @@ private final class HitView: NSView {
 }
 
 @MainActor final class DesktopHUD {
-  private static let hitPadding: CGFloat = 8
   private static let hoverIndexDuration = 0.15
-  private static let trackDuration = 0.1
-  private static let trackLinger = 10.0
+  private static let lightDuration = 0.05
 
   let style = DotsStyle()
   var onSelect: ((Space, DisplaySpaces) -> Void)?
@@ -68,15 +79,13 @@ private final class HitView: NSView {
   private let space: UInt64
   private let hitPanel: NSPanel
   private let hitView = HitView()
+  private let capsule: OverlayWindow<CapsuleLayer>
   private var dots: [Dot] = []
-  private var zoom = Spring(1)
-  private var spaces: [Space] = []
+  private var presence = Spring(0)
+  private var zoom = 1.0
   private var display: DisplaySpaces?
-  private var midX: CGFloat = 0
-  private var menuBarBottom: CGFloat = 0
-  private var frameInterval = 1.0 / 60
-  private var backingScale: CGFloat = 2
-  private var currentID = 0
+  private var shape = ScreenShape()
+  private var current = 0
   private var isShown = false
   private var isHovered = false
   private var isMenuOpen = false
@@ -86,12 +95,14 @@ private final class HitView: NSView {
   private var timer: Timer?
   private var lastTick: CFTimeInterval = 0
   private var clickMonitor: Any?
+  private var exitMonitor: Any?
 
   init() {
     let connection = CGSMainConnectionID()
     space = SLSSpaceCreate(connection, 1, 0)
     SLSSpaceSetAbsoluteLevel(connection, space, 1)
     SLSShowSpaces(connection, [NSNumber(value: space)] as CFArray)
+    capsule = OverlayWindow(CapsuleLayer(), level: level)
     hitPanel = NSPanel(
       contentRect: NSRect(x: 0, y: 0, width: 1, height: 1),
       styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
@@ -100,13 +111,13 @@ private final class HitView: NSView {
     hitPanel.hasShadow = false
     hitPanel.ignoresMouseEvents = true
     hitPanel.alphaValue = 0
-    hitPanel.level = NSWindow.Level(rawValue: level.rawValue + DotState.allCases.count)
+    hitPanel.level = NSWindow.Level(rawValue: level.rawValue + DotState.allCases.count + 1)
     hitPanel.collectionBehavior = [.ignoresCycle, .fullScreenAuxiliary]
     hitPanel.animationBehavior = .none
     hitPanel.contentView = hitView
     hitPanel.setAccessibilityElement(false)
     hitPanel.orderFrontRegardless()
-    pin([hitPanel])
+    pin([capsule.panel, hitPanel])
     style.load()
     observeStyle()
     hitView.onPointer = { [weak self] in self?.trackPointer() }
@@ -120,38 +131,41 @@ private final class HitView: NSView {
     }
   }
 
-  func show(_ spaceID: Int, on display: DisplaySpaces) {
+  func show(_ index: Int, on display: DisplaySpaces, linger: Double? = nil) {
+    guard display.spaces.indices.contains(index) else { return }
     let movesDisplay = self.display?.id != display.id
     self.display = display
-    measure(display.screen)
-    spaces = display.spaces
-    currentID = spaceID
-    if dots.count != spaces.count { rebuild(count: spaces.count) }
-    let index = Double(spaces.firstIndex { $0.id == spaceID } ?? 0)
-    let isGone = dots.allSatisfy { $0.presence.value < 0.01 }
-    activate(index, duration: movesDisplay || (!isShown && isGone) ? 0 : style.changeDuration)
+    let shape = display.screen.map { ScreenShape($0) } ?? shape
+    if shape != self.shape || dots.count != display.spaces.count {
+      self.shape = shape
+      rebuild(count: display.spaces.count)
+    }
+    let appears = !isShown && presence.value < 0.01
+    activate(index, animated: !movesDisplay && !appears)
     setShown(true)
-    apply()
     startDriver()
-    scheduleHide()
+    scheduleHide(after: linger)
   }
 
-  func reveal(on display: DisplaySpaces) {
-    guard isShown, self.display?.id == display.id else {
-      return show(display.currentID, on: display)
+  func reveal(on display: DisplaySpaces, linger: Double? = nil) {
+    guard isShowing(display.id), dots.count == display.spaces.count else {
+      return show(display.currentIndex, on: display, linger: linger)
     }
-    scheduleHide()
+    scheduleHide(after: linger)
   }
 
-  func follow(_ index: Int, on display: DisplaySpaces) {
-    guard display.spaces.indices.contains(index) else { return }
-    if !isShown || self.display?.id != display.id {
-      guard display.spaces[index].id != display.currentID else { return }
-      show(display.currentID, on: display)
+  func follow(_ index: Int, on display: DisplaySpaces, linger: Double? = nil) {
+    if !isShowing(display.id) {
+      guard index != display.currentIndex else { return }
+      show(display.currentIndex, on: display)
     }
-    activate(Double(index), duration: style.changeDuration)
-    scheduleHide()
-    startDriver()
+    guard dots.indices.contains(index) else { return }
+    trackPointer()
+    if index != current {
+      activate(index, animated: true)
+      startDriver()
+    }
+    scheduleHide(after: linger)
   }
 
   func isShowing(_ displayID: String) -> Bool { isShown && display?.id == displayID }
@@ -164,51 +178,28 @@ private final class HitView: NSView {
   func preview(_ step: Int, on display: DisplaySpaces) {
     replayTask?.cancel()
     guard step == 0 else {
-      let baseID = isShown && self.display?.id == display.id ? currentID : display.currentID
-      let base = display.spaces.firstIndex { $0.id == baseID } ?? 0
-      let index = min(max(base + step, 0), display.spaces.count - 1)
-      if display.spaces.indices.contains(index) { show(display.spaces[index].id, on: display) }
-      return
+      let base = isShowing(display.id) ? current : display.currentIndex
+      return show(min(max(base + step, 0), display.spaces.count - 1), on: display)
     }
-    guard isShown else {
-      show(display.currentID, on: display)
-      return
-    }
+    guard isShown else { return show(display.currentIndex, on: display) }
     hide()
-    let delay = style.hideDuration + style.stagger * Double(display.spaces.count) / 2 + 0.15
+    let delay = style.hideDuration + 0.15
     replayTask = Task { [weak self] in
       try? await Task.sleep(for: .seconds(delay))
       guard let self, !Task.isCancelled else { return }
-      self.show(display.currentID, on: display)
+      self.show(display.currentIndex, on: display)
     }
-  }
-
-  func track(_ offset: CGFloat) {
-    guard isShown else { return }
-    scheduleHide(after: Self.trackLinger)
-    let index = Double(spaces.firstIndex { $0.id == currentID } ?? 0)
-    activate(index + Double(offset), duration: Self.trackDuration)
-    startDriver()
   }
 
   private var reducesMotion: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
-  private var rowCenterY: CGFloat { menuBarBottom - style.notchGap }
+  private var rowCenterY: CGFloat { shape.menuBarBottom - style.notchGap }
 
-  private func activate(_ position: Double, duration: Double) {
+  private func activate(_ current: Int, animated: Bool) {
+    self.current = current
     for index in dots.indices {
-      dots[index].activation.animate(
-        to: max(0, 1 - abs(Double(index) - position)), duration: duration)
-    }
-  }
-
-  private func measure(_ screen: NSScreen?) {
-    guard let screen else { return }
-    midX = screen.frame.midX
-    menuBarBottom = screen.frame.maxY - screen.notchBottomInset
-    frameInterval = 1 / Double(max(screen.maximumFramesPerSecond, 60))
-    if backingScale != screen.backingScaleFactor {
-      backingScale = screen.backingScaleFactor
-      renderAll()
+      let isCurrent = index == current
+      let duration = isCurrent ? Self.lightDuration : style.changeDuration
+      dots[index].activation.animate(to: isCurrent ? 1 : 0, duration: animated ? duration : 0)
     }
   }
 
@@ -217,17 +208,13 @@ private final class HitView: NSView {
     isShown = shown
     hitPanel.alphaValue = shown ? 1 : 0
     hitPanel.ignoresMouseEvents = !shown
-    let middle = Double(dots.count - 1) / 2
-    for index in dots.indices {
-      let distance = abs(Double(index) - middle)
-      if shown {
-        dots[index].presence.animate(
-          to: 1, duration: style.appearDuration, bounce: style.appearBounce,
-          delay: distance * style.stagger)
-      } else {
-        dots[index].presence.animate(
-          to: 0, duration: style.hideDuration, delay: (middle - distance) * style.stagger)
-      }
+    if shown {
+      capsule.forgetDrop()
+      for window in dots.flatMap(\.windows) { window.forgetDrop() }
+      hitPanel.setFrame(hitRect, display: false)
+      presence.animate(to: 1, duration: style.appearDuration, bounce: style.appearBounce)
+    } else {
+      presence.animate(to: 0, duration: style.hideDuration)
     }
     startDriver()
   }
@@ -255,12 +242,9 @@ private final class HitView: NSView {
     var added: [NSWindow] = []
     while dots.count < count {
       let windows = DotState.allCases.indices.map {
-        DotWindow(level: NSWindow.Level(rawValue: level.rawValue + $0))
+        OverlayWindow(DotLayer(), level: NSWindow.Level(rawValue: level.rawValue + $0 + 1))
       }
-      dots.append(
-        Dot(
-          inactive: windows[0], hovered: windows[1], active: windows[2],
-          presence: Spring(isShown ? 1 : 0)))
+      dots.append(Dot(windows: windows))
       added += windows.map(\.panel)
     }
     if !added.isEmpty { pin(added) }
@@ -281,34 +265,64 @@ private final class HitView: NSView {
         guard let self else { return }
         self.style.save()
         self.renderAll()
-        self.apply()
+        self.startDriver()
         self.observeStyle()
       }
     }
   }
 
   private func renderAll() {
-    let middle = Double(dots.count - 1) / 2
+    CATransaction.begin()
+    CATransaction.setDisableActions(true)
+    let size = style.capsuleSize(count: dots.count)
+    capsule.setFrame(
+      size: windowSize(width: size.width / 2, height: size.height / 2), anchor: anchor(at: 0))
+    capsule.content.render(style.capsule, size: size, scale: shape.scale)
     for (index, dot) in dots.enumerated() {
+      let offset = offset(of: index)
       for (window, look) in zip(dot.windows, [style.inactive, style.hovered, style.active]) {
-        window.render(
-          look, diameter: style.dot, size: windowSize(of: look, slot: Double(index) - middle),
-          scale: backingScale)
+        let reach = look.reach(diameter: style.dot)
+        window.setFrame(
+          size: windowSize(width: reach, height: reach, shift: abs(offset)),
+          anchor: anchor(at: offset))
+        window.content.render(look, diameter: style.dot, scale: shape.scale)
       }
     }
+    layOut()
+    CATransaction.commit()
   }
 
-  private func windowSize(of look: DotLook, slot: Double) -> CGSize {
+  private func offset(of index: Int) -> CGFloat {
+    (Double(index) - Double(dots.count - 1) / 2) * (style.dot + style.spacing)
+  }
+
+  private func anchor(at offset: CGFloat) -> CGPoint {
+    CGPoint(x: shape.midX + offset, y: rowCenterY)
+  }
+
+  private func layOut(spring: CASpringAnimation? = nil) {
+    capsule.layOut(anchor: anchor(at: 0), shift: 0, scale: zoom, spring: spring)
+    for (index, dot) in dots.enumerated() {
+      let offset = offset(of: index)
+      for window in dot.windows {
+        window.layOut(
+          anchor: anchor(at: offset), shift: offset * (zoom - 1), scale: zoom, spring: spring)
+      }
+    }
+    if isShown { hitPanel.setFrame(hitRect, display: false) }
+  }
+
+  private func windowSize(width: Double, height: Double, shift: Double = 0) -> CGSize {
     let zoom = max(style.hoverScale, 1) * 1.5 - 0.5
-    let reach = look.reach(diameter: style.dot) * zoom + 2
-    let shift = abs(slot) * (style.dot + style.spacing) * (zoom - 1)
-    return CGSize(width: 2 * (reach + shift).rounded(.up), height: 2 * reach.rounded(.up))
+    return CGSize(
+      width: 2 * (width * zoom + shift * (zoom - 1) + 2).rounded(.up),
+      height: 2 * (height * zoom + 2).rounded(.up))
   }
 
   private func startDriver() {
     guard timer == nil else { return }
     lastTick = CACurrentMediaTime()
-    let timer = Timer(timeInterval: frameInterval, repeats: true) { [weak self] _ in
+    let timer = Timer(timeInterval: shape.frameInterval, repeats: true) { [weak self] _ in
       MainActor.assumeIsolated { self?.tick() }
     }
     timer.tolerance = 0
@@ -320,46 +334,40 @@ private final class HitView: NSView {
     let now = CACurrentMediaTime()
     let interval = min(now - lastTick, 1.0 / 30)
     lastTick = now
-    zoom.step(interval)
+    presence.step(interval)
     for index in dots.indices {
-      dots[index].presence.step(interval)
       dots[index].activation.step(interval)
       dots[index].hover.step(interval)
     }
     trackPointer()
     apply()
-    if zoom.isSettled, dots.allSatisfy(\.isSettled) {
+    if presence.isSettled, dots.allSatisfy(\.isSettled) {
       timer?.invalidate()
       timer = nil
     }
   }
 
   private func apply() {
-    guard display != nil else { return }
-    let pitch = style.dot + style.spacing
-    let middle = Double(dots.count - 1) / 2
-    CATransaction.begin()
-    CATransaction.setDisableActions(true)
-    for (index, dot) in dots.enumerated() {
-      let slot = Double(index) - middle
-      let anchor = CGPoint(x: midX + slot * pitch, y: rowCenterY)
-      let drop = reducesMotion ? 0 : (1 - dot.presence.value) * style.drop
-      let shift = slot * pitch * (zoom.value - 1)
+    let shown = min(max(presence.value, 0), 1)
+    let drop = reducesMotion ? 0 : (1 - presence.value) * style.drop
+    var frame = OverlayFrame(screenTop: shape.top)
+    capsule.place(drop: drop, alpha: shown, in: &frame)
+    for dot in dots {
       for (window, alpha) in zip(dot.windows, dot.alphas(style)) {
-        window.place(anchor: anchor, drop: drop, shift: shift, scale: zoom.value, alpha: alpha)
+        window.place(drop: drop, alpha: alpha * shown, in: &frame)
       }
     }
-    CATransaction.commit()
-    if isShown, hitPanel.frame != hitRect { hitPanel.setFrame(hitRect, display: false) }
+    frame.commit()
   }
 
   private var hitRect: CGRect {
-    let width = style.rowWidth(count: dots.count) * zoom.target
-    let height = style.dot * zoom.target
-    let row = CGRect(x: midX - width / 2, y: rowCenterY - height / 2, width: width, height: height)
-      .insetBy(dx: -Self.hitPadding, dy: -Self.hitPadding)
+    let size = style.capsuleSize(count: dots.count)
+    let width = size.width * zoom
+    let height = size.height * zoom
+    let bottom = rowCenterY - height / 2
     return CGRect(
-      x: row.minX, y: row.minY, width: row.width, height: min(row.maxY, menuBarBottom) - row.minY)
+      x: shape.midX - width / 2, y: bottom, width: width,
+      height: min(bottom + height, shape.menuBarBottom) - bottom)
   }
 
   private func trackPointer() {
@@ -376,10 +384,24 @@ private final class HitView: NSView {
   private func setHovered(_ hovered: Bool) {
     guard hovered != isHovered else { return }
     isHovered = hovered
-    zoom.animate(
-      to: hovered && !reducesMotion ? style.hoverScale : 1, duration: style.hoverDuration,
-      bounce: style.hoverBounce)
-    startDriver()
+    watchExit(hovered)
+    zoom = hovered && !reducesMotion ? style.hoverScale : 1
+    CATransaction.begin()
+    CATransaction.setDisableActions(true)
+    layOut(
+      spring: CASpringAnimation(
+        perceptualDuration: style.hoverDuration, bounce: style.hoverBounce))
+    CATransaction.commit()
+  }
+
+  private func watchExit(_ isWatching: Bool) {
+    if let exitMonitor { NSEvent.removeMonitor(exitMonitor) }
+    exitMonitor = nil
+    guard isWatching else { return }
+    exitMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged]) {
+      [weak self] _ in
+      MainActor.assumeIsolated { self?.trackPointer() }
+    }
   }
 
   private func setHoveredIndex(_ index: Int?) {
@@ -394,8 +416,8 @@ private final class HitView: NSView {
   private func dotIndex(at location: CGPoint) -> Int? {
     let count = dots.count
     guard count > 0 else { return nil }
-    let pitch = (style.dot + style.spacing) * zoom.value
-    let first = midX - Double(count - 1) / 2 * pitch
+    let pitch = (style.dot + style.spacing) * zoom
+    let first = shape.midX - Double(count - 1) / 2 * pitch
     let index = Int(((location.x - first) / pitch).rounded())
     return min(max(index, 0), count - 1)
   }
@@ -411,10 +433,9 @@ private final class HitView: NSView {
   }
 
   private func select() {
-    guard isHovered, let index = hoveredIndex, let display, spaces.indices.contains(index) else {
-      return
-    }
-    onSelect?(spaces[index], display)
+    guard isHovered, let index = hoveredIndex, let display, display.spaces.indices.contains(index)
+    else { return }
+    onSelect?(display.spaces[index], display)
   }
 
   private func showMenu(_ menu: NSMenu) {

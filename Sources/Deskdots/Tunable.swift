@@ -30,12 +30,6 @@
     name: "fill.opacity", label: "Opacity", range: 0...1, step: 0.01, keyPath: \.fill.opacity)
   static let size = LookTunable(
     name: "size", label: "Size", range: 0.5...1.5, step: 0.05, keyPath: \.size)
-  static let glass = LookTunable(
-    name: "glass", label: "Glass", range: 0...1, step: 0.01, keyPath: \.glass)
-  static let glassBlur = LookTunable(
-    name: "glassBlur", label: "Glass blur", range: 0...4, step: 0.1, keyPath: \.glassBlur)
-  static let rim = LookTunable(
-    name: "rim", label: "Rim light", range: 0...1, step: 0.01, keyPath: \.rim)
   static let borderOpacity = LookTunable(
     name: "border.opacity", label: "Border opacity", range: 0...1, step: 0.01,
     keyPath: \.border.opacity)
@@ -49,8 +43,7 @@
 
   static var all: [LookTunable] {
     [
-      fillOpacity, size, glass, glassBlur, rim, borderOpacity, borderWidth, shadowOpacity,
-      shadowBlur,
+      fillOpacity, size, borderOpacity, borderWidth, shadowOpacity, shadowBlur,
     ] + LookColor.all.flatMap(\.channels)
   }
 }
@@ -97,10 +90,40 @@
             keyPath: \.notchGap),
         ]),
       TunableSection(
+        title: "Capsule",
+        items: [
+          Tunable(
+            name: "capsule.height", label: "Height", range: 12...48, step: 1,
+            keyPath: \.capsule.height),
+          Tunable(
+            name: "capsule.padding", label: "Side padding", range: 4...40, step: 1,
+            keyPath: \.capsule.padding),
+          Tunable(
+            name: "capsule.transparency", label: "Transparency", range: 0...1, step: 0.01,
+            keyPath: \.capsule.transparency),
+          Tunable(
+            name: "capsule.tint", label: "Tint (black to white)", range: 0...1, step: 0.01,
+            keyPath: \.capsule.tint),
+          Tunable(
+            name: "capsule.saturation", label: "Saturation", range: 0...3, step: 0.05,
+            keyPath: \.capsule.saturation),
+          Tunable(
+            name: "capsule.blur", label: "Blur", range: 0...12, step: 0.25, keyPath: \.capsule.blur),
+          Tunable(
+            name: "capsule.refraction", label: "Refraction", range: 0...1, step: 0.01,
+            keyPath: \.capsule.refraction),
+          Tunable(
+            name: "capsule.edgeLight", label: "Edge light", range: 0...1, step: 0.01,
+            keyPath: \.capsule.edgeLight),
+          Tunable(
+            name: "capsule.brightnessLimit", label: "Brightness limit", range: 0.4...1, step: 0.01,
+            keyPath: \.capsule.brightnessLimit),
+        ]),
+      TunableSection(
         title: "Motion",
         items: [
           Tunable(
-            name: "changeDuration", label: "Change duration (s)", range: 0.05...1, step: 0.01,
+            name: "changeDuration", label: "Fade duration (s)", range: 0.05...1, step: 0.01,
             keyPath: \.changeDuration),
           Tunable(
             name: "appearDuration", label: "Appear duration (s)", range: 0.1...1.2, step: 0.01,
@@ -110,8 +133,6 @@
             keyPath: \.appearBounce),
           Tunable(
             name: "drop", label: "Drop from notch", range: 0...24, step: 0.5, keyPath: \.drop),
-          Tunable(
-            name: "stagger", label: "Stagger (s)", range: 0...0.1, step: 0.005, keyPath: \.stagger),
           Tunable(
             name: "hideDuration", label: "Hide duration (s)", range: 0.1...1.2, step: 0.01,
             keyPath: \.hideDuration),

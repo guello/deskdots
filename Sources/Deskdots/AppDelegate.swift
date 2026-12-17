@@ -3,8 +3,9 @@ import SwiftUI
 
 @MainActor final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
   private static let trustNotification = Notification.Name("com.apple.accessibility.api")
-  private static let stepTimeout = 1.5
+  private static let tripTimeout = 1.5
   private static let inputWindow = 1.5
+  private static let contactLinger = 10.0
   private static let releasesURL = URL(string: "https://github.com/guello/deskdots/releases")!
 
   private let store = DesktopStore()
@@ -14,14 +15,9 @@ import SwiftUI
   private let tracker = SlideTracker()
   private var settingsWindow: NSWindow?
   private var tuningWindow: NSWindow?
-  private var selection: (spaceID: Int, displayID: String)?
-  private var selectionTask: Task<Void, Never>?
+  private var trip: Trip?
+  private var tripTask: Task<Void, Never>?
   private var lastInput = Date.distantPast
-  private var swipe: (displayID: String, baseID: Int, progress: Double, endedAt: Date?)?
-  private var swipeSign: Double {
-    get { UserDefaults.standard.object(forKey: "swipeSign") as? Double ?? 1 }
-    set { UserDefaults.standard.set(newValue, forKey: "swipeSign") }
-  }
 
   func applicationDidFinishLaunching(_ notification: Notification) {
     mover.onSwitch = { [weak self] in self?.switchDidStart() }
@@ -32,7 +28,7 @@ import SwiftUI
     mover.start(with: store.moveKeys)
     store.onMoveKeys = { [weak self] keys in self?.mover.use(keys) }
     monitor.onTrigger = { [weak self] in self?.switchDidStart() }
-    monitor.onSwipe = { [weak self] swipe in self?.handle(swipe) }
+    monitor.onSwipe = { [weak self] phase in self?.swipeDidChange(phase) }
     tracker.onMove = { [weak self] displayID, index in self?.slideDidMove(displayID, to: index) }
     store.onShowsDots = { [weak self] in self?.updateServices() }
     hud.onSelect = { [weak self] space, display in self?.select(space, on: display) }
@@ -72,10 +68,14 @@ import SwiftUI
 
   private func updateServices() {
     store.refreshTrust()
-    if store.showsDots, store.isTrusted { monitor.start() } else { monitor.stop() }
+    if store.showsDots, store.isTrusted {
+      monitor.start()
+    } else {
+      monitor.stop()
+      tracker.isHeld = false
+    }
     tracker.update(store.showsDots ? store.displays : [])
     guard !store.showsDots else { return }
-    swipe = nil
     tuningWindow?.close()
     hud.dismiss()
   }
@@ -89,102 +89,111 @@ import SwiftUI
 
   private func switchDidStart() {
     guard store.showsDots else { return }
-    swipe = nil
-    lastInput = Date()
-    store.reload()
-    tracker.update(store.displays)
+    tracker.isHeld = false
+    endTrip()
+    inputDidStart()
     guard let display = store.activeDisplay else { return }
     hud.reveal(on: display)
   }
 
-  private func slideDidMove(_ displayID: String, to index: Int) {
-    guard store.showsDots, swipe == nil || swipe?.endedAt != nil,
-      let display = store.displays.first(where: { $0.id == displayID }),
-      display.spaces.indices.contains(index),
-      !display.spaces[index].isFullScreen || Date().timeIntervalSince(lastInput) < Self.inputWindow
-    else { return }
-    hud.follow(index, on: display)
-  }
-
-  private func handle(_ event: DockSwipe) {
+  private func swipeDidChange(_ phase: SwipePhase) {
     guard store.showsDots else { return }
-    lastInput = Date()
-    if event.phase == .began {
-      selection = nil
-      store.reload()
-      guard let display = store.pointerDisplay else { return }
-      swipe = (display.id, display.currentID, 0, nil)
-      hud.show(display.currentID, on: display)
-      return
-    }
-    guard let current = swipe,
-      let display = store.displays.first(where: { $0.id == current.displayID }),
-      let baseIndex = display.spaces.firstIndex(where: { $0.id == current.baseID })
-    else {
-      swipe = nil
-      return
-    }
-    let lower = CGFloat(baseIndex > 0 ? -1 : 0)
-    let upper = CGFloat(baseIndex < display.spaces.count - 1 ? 1 : 0)
-    let offset = min(max(CGFloat(event.progress * swipeSign), lower), upper)
-    switch event.phase {
-    case .began:
-      break
-    case .changed:
-      swipe?.progress = event.progress
-      hud.track(offset)
-    case .ended:
-      swipe?.progress = event.progress
-      swipe?.endedAt = Date()
-      let fling = abs(event.velocity) > 2 && (event.velocity > 0) == (event.progress > 0)
-      let step = abs(offset) >= 0.5 || fling ? Int(offset.rounded(.awayFromZero)) : 0
-      let target = display.spaces[min(max(baseIndex + step, 0), display.spaces.count - 1)]
-      hud.show(target.id, on: display)
-    case .cancelled:
-      swipe = nil
-      hud.show(current.baseID, on: display)
-    }
+    tracker.isHeld = phase == .began
+    inputDidStart()
+    endTrip()
+    guard let display = store.pointerDisplay else { return }
+    hud.reveal(on: display, linger: contactLinger)
   }
 
-  private func learnSwipeSign(from display: DisplaySpaces) {
-    defer { swipe = nil }
-    guard let current = swipe, current.displayID == display.id, current.progress != 0,
-      let endedAt = current.endedAt, Date().timeIntervalSince(endedAt) < Self.inputWindow,
-      let from = display.spaces.firstIndex(where: { $0.id == current.baseID }),
-      let to = display.spaces.firstIndex(where: { $0.id == display.currentID }), from != to
+  private func inputDidStart() {
+    lastInput = Date()
+    store.reload()
+    tracker.update(store.displays)
+  }
+
+  private var contactLinger: Double? { tracker.isHeld ? Self.contactLinger : nil }
+
+  private func slideDidMove(_ displayID: String, to index: Int) {
+    guard store.showsDots, let display = store.displays.first(where: { $0.id == displayID }),
+      display.spaces.indices.contains(index),
+      !display.spaces[index].isFullScreen || tracker.isHeld
+        || Date().timeIntervalSince(lastInput) < Self.inputWindow
     else { return }
-    swipeSign = (to > from ? 1 : -1) * (current.progress > 0 ? 1 : -1)
+    guard let trip, trip.displayID == displayID else {
+      return hud.follow(index, on: display, linger: contactLinger)
+    }
+    hud.follow(trip.goal, on: display)
+    continueTrip(at: index)
   }
 
   private func select(_ space: Space, on display: DisplaySpaces) {
     guard WindowMover.isTrusted else { return WindowMover.requestTrust() }
+    inputDidStart()
+    guard let display = store.displays.first(where: { $0.id == display.id }),
+      let goal = display.spaces.firstIndex(of: space)
+    else { return }
     if let number = store.displays.desktopNumber(of: space.id), number < 9,
       let shortcut = MissionControlShortcut.read(MissionControlShortcut.firstDesktop + number)
     {
       return shortcut.post()
     }
-    selection = (space.id, display.id)
-    continueSelection()
+    if trip?.displayID == display.id {
+      trip?.goal = goal
+      return continueTrip(at: tracker.index(on: display))
+    }
+    let start = tracker.index(on: display)
+    guard start != goal else { return }
+    trip = Trip(displayID: display.id, from: start, to: goal)
+    stepTrip(from: start)
   }
 
-  private func continueSelection(retries: Int = 1) {
-    selectionTask?.cancel()
-    guard let current = selection,
-      let display = store.displays.first(where: { $0.id == current.displayID }),
-      let from = display.spaces.firstIndex(where: { $0.id == display.currentID }),
-      let to = display.spaces.firstIndex(where: { $0.id == current.spaceID }), from != to,
-      let shortcut = MissionControlShortcut.read(
-        to > from ? MissionControlShortcut.nextDesktop : MissionControlShortcut.previousDesktop)
-    else {
-      selection = nil
-      return
+  private func continueTrip(at index: Int) {
+    guard let trip else { return }
+    let isMoving = tracker.isMoving(on: trip.displayID)
+    if let delay = trip.delay(at: index, isMoving: isMoving, time: CACurrentMediaTime()) {
+      waitInTrip(delay) { $0.stepTrip(from: index) }
+    } else {
+      waitInTrip(Self.tripTimeout) { $0.tripDidTimeOut() }
     }
-    shortcut.post()
-    selectionTask = Task { [weak self] in
-      try? await Task.sleep(for: .seconds(Self.stepTimeout))
+  }
+
+  private func stepTrip(from index: Int) {
+    store.reload()
+    guard let display = store.displays.first(where: { $0.id == trip?.displayID }) else {
+      return endTrip()
+    }
+    lastInput = Date()
+    if let step = trip?.step(
+      from: index, reported: display.currentIndex, count: display.spaces.count,
+      at: CACurrentMediaTime())
+    {
+      guard let shortcut = MissionControlShortcut.read(step.shortcutID) else { return endTrip() }
+      shortcut.post()
+    }
+    waitInTrip(Self.tripTimeout) { $0.tripDidTimeOut() }
+  }
+
+  private func tripDidTimeOut() {
+    store.reload()
+    guard let display = store.displays.first(where: { $0.id == trip?.displayID }) else {
+      return endTrip()
+    }
+    endTrip()
+    tracker.settle(display)
+    if hud.isShowing(display.id) { hud.show(display.currentIndex, on: display) }
+  }
+
+  private func endTrip() {
+    tripTask?.cancel()
+    trip = nil
+  }
+
+  private func waitInTrip(_ delay: Double, then action: @escaping (AppDelegate) -> Void) {
+    tripTask?.cancel()
+    tripTask = Task { [weak self] in
+      try? await Task.sleep(for: .seconds(delay))
       guard let self, !Task.isCancelled else { return }
-      self.store.reload()
-      if retries > 0 { self.continueSelection(retries: retries - 1) } else { self.selection = nil }
+      action(self)
     }
   }
 
@@ -193,17 +202,20 @@ import SwiftUI
     let changed = store.refresh()
     updateServices()
     monitor.reloadShortcuts()
-    for display in changed { learnSwipeSign(from: display) }
-    for display in store.displays where changed.contains(display) || hud.isShowing(display.id) {
-      showCurrent(of: display)
+    for display in store.displays where !tracker.isMoving(on: display.id) {
+      if let trip, trip.displayID == display.id, trip.goal != display.currentIndex {
+        guard trip.isLate(at: CACurrentMediaTime()) else { continue }
+        tracker.settle(display)
+        stepTrip(from: display.currentIndex)
+        continue
+      }
+      if trip?.displayID == display.id { endTrip() }
+      tracker.settle(display)
+      guard store.showsDots, changed.contains(display) || hud.isShowing(display.id) else {
+        continue
+      }
+      hud.show(display.currentIndex, on: display)
     }
-    tracker.settle(store.displays)
-    continueSelection()
-  }
-
-  private func showCurrent(of display: DisplaySpaces) {
-    guard store.showsDots else { return }
-    hud.show(display.currentID, on: display)
   }
 
   @objc private func screensDidChange() {
@@ -219,7 +231,11 @@ import SwiftUI
         "Deskdots",
         content: SettingsView(
           store: store,
-          onTune: { [weak self] in self?.showTuning() },
+          onTune: { [weak self] in
+            #if TUNING
+              self?.showTuning()
+            #endif
+          },
           onAbout: { [weak self] in self?.showAbout() }
         )
       )
@@ -302,34 +318,36 @@ import SwiftUI
       NSPoint(x: screen.midX - window.frame.width / 2, y: screen.midY - window.frame.height / 2))
   }
 
-  private func showTuning() {
-    let window =
-      tuningWindow
-      ?? makeWindow(
-        "Tune Deskdots",
-        content: DotsTuningView(style: hud.style) { [weak self] step in self?.previewDots(step) }
-      )
-    tuningWindow = window
-    hud.isHeld = true
-    previewDots(0)
-    present(window)
-  }
+  #if TUNING
+    private func showTuning() {
+      let window =
+        tuningWindow
+        ?? makeWindow(
+          "Tune Deskdots",
+          content: DotsTuningView(style: hud.style) { [weak self] step in self?.previewDots(step) }
+        )
+      tuningWindow = window
+      hud.isHeld = true
+      previewDots(0)
+      present(window)
+    }
 
-  private func previewDots(_ step: Int) {
-    store.reload()
-    guard let display = store.activeDisplay else { return }
-    hud.preview(step, on: display)
-  }
+    private func previewDots(_ step: Int) {
+      store.reload()
+      guard let display = store.activeDisplay else { return }
+      hud.preview(step, on: display)
+    }
+  #endif
 
   func windowWillClose(_ notification: Notification) {
     guard let window = notification.object as? NSWindow else { return }
     if window === tuningWindow {
+      tuningWindow = nil
       hud.isHeld = false
       if NSColorPanel.sharedColorPanelExists { NSColorPanel.shared.close() }
+    } else {
+      settingsWindow = nil
     }
-    let isOtherOpen = [settingsWindow, tuningWindow].contains {
-      $0 !== window && $0?.isVisible == true
-    }
-    if !isOtherOpen { NSApp.setActivationPolicy(.accessory) }
+    if settingsWindow == nil, tuningWindow == nil { NSApp.setActivationPolicy(.accessory) }
   }
 }

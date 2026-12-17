@@ -16,7 +16,19 @@ private func hotKeyHandler(_: EventHandlerCallRef?, _ event: EventRef?, _: Unsaf
 @MainActor final class WindowMover {
   fileprivate static var current: WindowMover?
 
+  private struct Hold {
+    let point: CGPoint
+    let cursor: CGPoint?
+    let displayID: String
+    var destination: MoveDestination
+    var targetID: Int
+    var stepID: Int?
+  }
+
   private static let messagingTimeout: Float = 0.5
+  private static let grabDelay = 0.05
+  private static let dropDelay = 0.05
+  private static let stepTimeout = 1.5
   private static let sameWindowOverlap = 0.9
 
   static var isTrusted: Bool { AXIsProcessTrusted() }
@@ -30,9 +42,8 @@ private func hotKeyHandler(_: EventHandlerCallRef?, _ event: EventRef?, _: Unsaf
 
   private let source = CGEventSource(stateID: .privateState)
   private var hotKeys: [EventHotKeyRef] = []
-  private var heldPoint: CGPoint?
-  private var savedCursor: CGPoint?
-  private var releaseTask: Task<Void, Never>?
+  private var hold: Hold?
+  private var holdTask: Task<Void, Never>?
 
   func start(with keys: MoveKeys) {
     Self.current = self
@@ -55,13 +66,8 @@ private func hotKeyHandler(_: EventHandlerCallRef?, _ event: EventRef?, _: Unsaf
   }
 
   func spaceDidChange() {
-    guard heldPoint != nil else { return }
-    releaseTask?.cancel()
-    releaseTask = Task { [weak self] in
-      try? await Task.sleep(for: .milliseconds(50))
-      guard !Task.isCancelled else { return }
-      self?.release()
-    }
+    guard let hold, let stepID = hold.stepID, heldDisplay?.currentID != stepID else { return }
+    step()
   }
 
   fileprivate func handleHotKey(_ id: UInt32) {
@@ -85,46 +91,79 @@ private func hotKeyHandler(_: EventHandlerCallRef?, _ event: EventRef?, _: Unsaf
   }
 
   private func move(to destination: MoveDestination) {
-    guard heldPoint == nil else { return }
-    guard Self.isTrusted else {
-      Self.requestTrust()
-      return
-    }
+    if hold != nil { return extend(to: destination) }
+    guard Self.isTrusted else { return Self.requestTrust() }
     let displays = displays()
     guard !CGEventSource.buttonState(.combinedSessionState, button: .left),
-      let shortcut = MissionControlShortcut.read(destination.shortcutID),
+      MissionControlShortcut.read(destination.shortcutID) != nil,
       let point = grabPoint(),
       let display = display(at: point, in: displays),
-      displays.target(of: destination, on: display) != nil
-    else {
-      NSSound.beep()
-      return
-    }
-    releaseTask?.cancel()
-    savedCursor = CGEvent(source: nil)?.location
-    heldPoint = point
+      let target = displays.target(of: destination, on: display)
+    else { return NSSound.beep() }
+    hold = Hold(
+      point: point, cursor: CGEvent(source: nil)?.location, displayID: display.id,
+      destination: destination, targetID: target.id, stepID: display.currentID)
     postMouse(.mouseMoved, at: point)
     postMouse(.leftMouseDown, at: point)
     postMouse(.leftMouseDragged, at: CGPoint(x: point.x + 1, y: point.y))
     postMouse(.leftMouseDragged, at: point)
-    releaseTask = Task { [weak self] in
-      try? await Task.sleep(for: .milliseconds(50))
+    onSwitch?()
+    wait(Self.grabDelay) { $0.step() }
+  }
+
+  private func extend(to destination: MoveDestination) {
+    let displays = displays()
+    guard let hold, let display = displays.first(where: { $0.id == hold.displayID }),
+      MissionControlShortcut.read(destination.shortcutID) != nil,
+      let target = displays.target(
+        of: destination,
+        on: DisplaySpaces(id: display.id, spaces: display.spaces, currentID: hold.targetID))
+    else { return NSSound.beep() }
+    self.hold?.destination = destination
+    self.hold?.targetID = target.id
+    onSwitch?()
+    if hold.stepID == nil { step() }
+  }
+
+  private func step() {
+    guard let hold, let display = heldDisplay,
+      let target = display.spaces.firstIndex(where: { $0.id == hold.targetID })
+    else { return release() }
+    guard target != display.currentIndex else {
+      self.hold?.stepID = nil
+      return wait(Self.dropDelay) { $0.release() }
+    }
+    let arrow: MoveDestination = target > display.currentIndex ? .next : .previous
+    let isNumbered = if case .desktop = hold.destination { true } else { false }
+    guard
+      let shortcut = MissionControlShortcut.read(
+        (isNumbered ? hold.destination : arrow).shortcutID)
+    else { return release() }
+    self.hold?.stepID = display.currentID
+    postKey(shortcut, down: true)
+    postKey(shortcut, down: false)
+    wait(Self.stepTimeout) { $0.release() }
+  }
+
+  private var heldDisplay: DisplaySpaces? {
+    displays().first { $0.id == hold?.displayID }
+  }
+
+  private func wait(_ delay: Double, then action: @escaping (WindowMover) -> Void) {
+    holdTask?.cancel()
+    holdTask = Task { [weak self] in
+      try? await Task.sleep(for: .seconds(delay))
       guard let self, !Task.isCancelled else { return }
-      self.postKey(shortcut, down: true)
-      self.postKey(shortcut, down: false)
-      self.onSwitch?()
-      try? await Task.sleep(for: .seconds(1))
-      guard !Task.isCancelled else { return }
-      self.release()
+      action(self)
     }
   }
 
   func release() {
-    guard let point = heldPoint else { return }
-    releaseTask?.cancel()
-    heldPoint = nil
-    postMouse(.leftMouseUp, at: point)
-    if let savedCursor { CGWarpMouseCursorPosition(savedCursor) }
+    guard let hold else { return }
+    holdTask?.cancel()
+    self.hold = nil
+    postMouse(.leftMouseUp, at: hold.point)
+    if let cursor = hold.cursor { CGWarpMouseCursorPosition(cursor) }
   }
 
   private func grabPoint() -> CGPoint? {

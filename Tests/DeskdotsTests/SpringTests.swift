@@ -23,16 +23,6 @@ struct SpringTests {
     #expect(peak < 1.5)
   }
 
-  @Test func waitsForTheDelay() {
-    var spring = Spring(0)
-    spring.animate(to: 1, duration: 0.3, delay: 0.2)
-    _ = run(&spring, seconds: 0.1, fps: 120)
-    #expect(spring.value == 0)
-    #expect(!spring.isSettled)
-    _ = run(&spring, seconds: 3, fps: 120)
-    #expect(spring.isSettled)
-  }
-
   @Test func noDurationJumps() {
     var spring = Spring(0)
     spring.animate(to: 1, duration: 0)

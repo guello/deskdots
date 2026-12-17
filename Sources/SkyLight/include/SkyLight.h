@@ -14,5 +14,9 @@ __attribute__((weak_import)) extern CGError SLSSpaceSetAbsoluteLevel(CGSConnecti
 __attribute__((weak_import)) extern CGError SLSShowSpaces(CGSConnectionID connection, CFArrayRef spaces);
 __attribute__((weak_import)) extern CGError SLSAddWindowsToSpaces(CGSConnectionID connection, CFArrayRef windows, CFArrayRef spaces);
 __attribute__((weak_import)) extern void SLSMoveWindowsToManagedSpace(CGSConnectionID connection, CFArrayRef windows, uint64_t space);
+__attribute__((weak_import)) extern CFTypeRef SLSTransactionCreate(CGSConnectionID connection) CF_RETURNS_RETAINED;
+__attribute__((weak_import)) extern CGError SLSTransactionMoveWindowWithGroup(CFTypeRef transaction, uint32_t window, CGPoint origin);
+__attribute__((weak_import)) extern CGError SLSTransactionSetWindowAlpha(CFTypeRef transaction, uint32_t window, float alpha);
+__attribute__((weak_import)) extern CGError SLSTransactionCommit(CFTypeRef transaction, int synchronous);
 
 bool SkyLightIsAvailable(void);

@@ -16,13 +16,10 @@ struct DotColor: Equatable {
 struct DotLook: Equatable {
   var fill: DotColor
   var size = 1.0
-  var border: DotColor
+  var border = DotColor.gray(0, 0)
   var borderWidth = 0.5
-  var shadow: DotColor
+  var shadow = DotColor.gray(0, 0)
   var shadowBlur = 0.5
-  var glass = 0.0
-  var glassBlur = 0.5
-  var rim = 0.0
 
   func reach(diameter: Double) -> Double {
     diameter * size / 2 + (shadow.opacity > 0 ? shadowBlur * 3 : 0)

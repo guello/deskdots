@@ -12,6 +12,7 @@ struct DisplaySpaces: Identifiable, Equatable {
   let currentID: Int
 
   var desktops: [Space] { spaces.filter { !$0.isFullScreen } }
+  var currentIndex: Int { spaces.firstIndex { $0.id == currentID } ?? 0 }
 
   var screen: NSScreen? {
     NSScreen.screens.first { $0.displayIdentifier == id } ?? NSScreen.main

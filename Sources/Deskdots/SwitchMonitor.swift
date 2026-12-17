@@ -2,22 +2,13 @@ import AppKit
 
 enum SwipePhase: Int64 {
   case began = 1
-  case changed = 2
   case ended = 4
   case cancelled = 8
-}
-
-struct DockSwipe {
-  let phase: SwipePhase
-  let progress: Double
-  let velocity: Double
 }
 
 private enum GestureField {
   static let hidType = CGEventField(rawValue: 110)!
   static let motion = CGEventField(rawValue: 123)!
-  static let progress = CGEventField(rawValue: 124)!
-  static let velocity = CGEventField(rawValue: 129)!
   static let phase = CGEventField(rawValue: 132)!
   static let dockControlType: UInt32 = 30
   static let dockSwipe: Int64 = 23
@@ -27,7 +18,7 @@ private enum GestureField {
 private enum TapInput {
   case modifiers(CGEventFlags)
   case key(CGKeyCode, CGEventFlags)
-  case swipe(DockSwipe)
+  case swipe(SwipePhase)
   case disabled
 }
 
@@ -38,7 +29,9 @@ private func tapInput(_ type: CGEventType, _ event: CGEvent) -> TapInput? {
   case .flagsChanged:
     return .modifiers(event.flags)
   case .keyDown:
-    guard event.getIntegerValueField(.keyboardEventAutorepeat) == 0 else { return nil }
+    guard event.getIntegerValueField(.keyboardEventAutorepeat) == 0,
+      event.getIntegerValueField(.eventSourceUnixProcessID) != Int64(getpid())
+    else { return nil }
     return .key(CGKeyCode(event.getIntegerValueField(.keyboardEventKeycode)), event.flags)
   default:
     guard type.rawValue == GestureField.dockControlType,
@@ -46,10 +39,7 @@ private func tapInput(_ type: CGEventType, _ event: CGEvent) -> TapInput? {
       event.getIntegerValueField(GestureField.motion) == GestureField.horizontal,
       let phase = SwipePhase(rawValue: event.getIntegerValueField(GestureField.phase))
     else { return nil }
-    return .swipe(
-      DockSwipe(
-        phase: phase, progress: event.getDoubleValueField(GestureField.progress),
-        velocity: event.getDoubleValueField(GestureField.velocity)))
+    return .swipe(phase)
   }
 }
 
@@ -68,11 +58,12 @@ private func tapCallback(
 
 @MainActor final class SwitchMonitor {
   var onTrigger: (() -> Void)?
-  var onSwipe: ((DockSwipe) -> Void)?
+  var onSwipe: ((SwipePhase) -> Void)?
 
   private var tap: CFMachPort?
   private var keyTap: CFMachPort?
   private var listensToKeys = false
+  private var modifiers: CGEventFlags = []
   private var triggers = MissionControlShortcut.triggers()
 
   private var isRunning: Bool { tap.map { CGEvent.tapIsEnabled(tap: $0) } ?? false }
@@ -98,7 +89,7 @@ private func tapCallback(
 
   func reloadShortcuts() {
     triggers = MissionControlShortcut.triggers()
-    listenToKeys(with: CGEventSource.flagsState(.combinedSessionState))
+    updateKeyTap()
   }
 
   private func makeTap(_ mask: CGEventMask) -> CFMachPort? {
@@ -113,8 +104,8 @@ private func tapCallback(
       callback: tapCallback, userInfo: Unmanaged.passUnretained(self).toOpaque())
   }
 
-  private func listenToKeys(with flags: CGEventFlags) {
-    let listens = triggers.contains { flags.rawValue & $0.modifierBits == $0.modifierBits }
+  private func updateKeyTap() {
+    let listens = triggers.contains { modifiers.rawValue & $0.modifierBits == $0.modifierBits }
     guard let keyTap, listens != listensToKeys else { return }
     listensToKeys = listens
     CGEvent.tapEnable(tap: keyTap, enable: listens)
@@ -126,13 +117,14 @@ private func tapCallback(
       let lostEvents = !isRunning
       if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
       if let keyTap, listensToKeys { CGEvent.tapEnable(tap: keyTap, enable: true) }
-      if lostEvents { onSwipe?(DockSwipe(phase: .cancelled, progress: 0, velocity: 0)) }
+      if lostEvents { onSwipe?(.cancelled) }
     case .modifiers(let flags):
-      listenToKeys(with: flags)
+      modifiers = flags
+      updateKeyTap()
     case .key(let keyCode, let flags):
       if triggers.contains(ShortcutKey(keyCode: keyCode, flags: flags)) { onTrigger?() }
-    case .swipe(let swipe):
-      onSwipe?(swipe)
+    case .swipe(let phase):
+      onSwipe?(phase)
     }
   }
 }

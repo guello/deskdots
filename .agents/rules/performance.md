@@ -5,8 +5,8 @@ Scope: code that runs on events, timers or animation, and each CPU, battery or m
 ## Limits
 
 - The at-rest limit of `AGENTS.md` applies when the dots are hidden, or visible with nothing that moves.
-- One desktop switch uses about 130 ms of CPU time in total on Apple silicon. Find the cause when a change raises it.
-- After launch, the memory footprint is about 12 MB. The first settings window adds about 15 MB, because SwiftUI loads once.
+- To show, change and hide the dots one time uses about 20 ms of CPU time on Apple silicon. Find the cause when a change raises it.
+- After launch, the memory footprint is about 13 MB. The first settings window adds about 15 MB, because SwiftUI loads once.
 
 ## Rules
 
@@ -15,9 +15,13 @@ Scope: code that runs on events, timers or animation, and each CPU, battery or m
 - Keep the pointer check in `scheduleHide`. It hides the dots when the system sends no exit event.
 - Read the `NSScreen` values once per `show`. A lookup in each frame was almost half of the timer work.
 - Move no window that is fully transparent.
+- Open no `CATransaction` in the frame loop. Each one costs a full layer commit, which was most of the work of a frame.
+- When the desktops change, make and remove only the tracker windows of the desktops that changed.
+- Release a settings window when it closes. Its SwiftUI content uses most of the memory of the app.
 - Make both event taps listen-only. An active tap makes each key press wait for this app.
 - Keep the fallback to an active tap in `SwitchMonitor.makeTap`. A listen-only tap can fail without Input Monitoring access.
 - Keep the key tap off until a modifier of a desktop shortcut is down, so that normal typing never wakes the app.
+- Take the modifier state only from `flagsChanged` events. `CGEventSource.flagsState` also holds the modifiers of the shortcuts that the app posts.
 
 ## Measure
 
