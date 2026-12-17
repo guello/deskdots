@@ -2,7 +2,7 @@
 
 Scope: `Sources/SkyLight` and these files of `Sources/Deskdots`:
 
-- Dot windows: `DesktopHUD.swift`, `OverlayWindow.swift`, `CapsuleLayer.swift`, `DotLayer.swift`.
+- Dot windows: `DesktopHUD.swift`, `OverlayWindow.swift`, `OverlayPanel.swift`, `DotView.swift`, `DotLayer.swift`, `GlassTint.swift`.
 - Slides and input: `AppDelegate.swift`, `Trip.swift`, `Slide.swift`, `SlideTracker.swift`, `SwitchMonitor.swift`, `MissionControlShortcut.swift`, `DisplaySpaces.swift`.
 - Window moves: `WindowMover.swift`, `MoveKeys.swift`.
 
@@ -24,16 +24,20 @@ A click on a dot starts a `Trip`. The first measured slide lights the clicked do
 - Move and fade these windows only through `OverlayFrame`. It sends all changes of a frame in one SkyLight transaction, so that the parts stay together.
 - Never read `panel.frame` to place a window. AppKit sometimes takes over the moved position, and the window then climbs with each show. `OverlayWindow` keeps its own rest position.
 - Use `panel.alphaValue` when a window appears from transparency 0 or goes back to it. With only a SkyLight change, its content stays blank.
-- The window server puts windows at whole points. The hover zoom is therefore a Core Animation spring on the layers.
+- The window server puts windows at whole points. The hover zoom is therefore a Core Animation spring on the `sublayerTransform` of each window.
 - The dots live in their own SkyLight space at absolute level 1. At level 0, a window that moves to another desktop covers them.
-- Keep the refraction of `CapsuleLayer` at or below `maxBend`. Above it, the glass folds and shows torn pixels when the blur is low.
-- Keep the bleed and the outer refraction of the glass filter at 0. They show gray patches and bright pixels at the edge.
-- The capsule copies the page dots of the iPhone home screen: size, colors, edge light and timing come from a screen recording.
-- `CapsuleLayer` uses the private filters of `NSGlassEffectView`. The public view is darker, and it has no edge light in a window that is not active.
-- Keep `brightnessLimit` below 0.8. Without this limit, the white dots disappear on a white window.
-- Give each backdrop layer its own `groupName`. With a shared name, it shows gray squares.
+- The height and timing of the capsule copy the page dots of the iPhone home screen. They come from a screen recording. The side padding is the tuning of the owner.
+- `NSGlassEffectView` has one look for an active window and one for an inactive window. System Settings shows the active look.
+- `OverlayPanel` reports a key and main appearance, so that the capsule keeps the active look while another app is active.
+- Keep `glassMargin` around the capsule. The shadow and the outer refraction of the glass draw outside its edge.
+- macOS saves its Liquid Glass slider as the global default `NSGlassTintAmount`, from 0 to 1. The same key in the defaults of an app wins over it.
+- AppKit reads a new value only after the local notification `NSGlassEffectDiffusionDidChangeNotification`. `GlassTint.use` posts it.
+- The value applies to all glass of the app, also in the settings window.
+- To check the glass, capture the capsule and an `NSGlassEffectView` of the same size on the same pattern, and compare the pixels.
 - `DotLayer` cuts fill and border with one round mask, and draws each of them 1 point past it. A second round edge makes the dots look jagged.
 - Pin each new overlay window with `DesktopHUD.pin`, or it slides away with the desktop.
+- `DesktopHUD.hold` keeps the dots on screen while the settings or the Tune window is open and Deskdots is the active app.
+- `DesktopHUD.release` hides the dots at once. When a switch showed them less than the linger time ago, they first stay for the rest of it.
 
 ## Slide tracker
 

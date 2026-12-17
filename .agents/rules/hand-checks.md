@@ -31,6 +31,21 @@ Scope: each change to the behavior of the app. Give the user only the checks tha
 
 - Open the settings. The window is in the center of the screen, and the app is in the Dock until you close the window.
 - Close the settings and open Mission Control. The Deskdots icon does not show.
+- With "Show dots when switching desktop" on, open the settings. The dots come down at once and stay while Deskdots is the active app.
+- With the settings open, click a window of another app, then the settings again. The dots go up at once, then come down again, with the same motion as at a switch.
+- With the settings open, click About, then the settings, then close About. The dots stay and do not move.
+- With the settings open, press `⌃→`, also to an empty desktop. The dots show the switch, and go up after the linger time.
+- With the settings open, point at the info icon and open the modifier keys menu. The dots stay.
+- Turn "Show dots when switching desktop" off and on. The dots and the Appearance and Liquid Glass rows go away and come back.
+- Select Light and Dark. The ring moves at once and the row dims. After about 1 second, the window and the dots fade to the new appearance, as in System Settings.
+- Select Dark and close the settings at once. The dots still change, and the selection stays after a relaunch.
+- With Keyboard navigation on in System Settings, press Tab to an appearance, then `←` and `→`. The selection moves and stops at the ends.
+- With the Auto box of Liquid Glass on, move the slider in System Settings. The slider and the dots follow it.
+- Drag the Liquid Glass slider in Light and in Dark. The Auto box goes off, the glass of the dots changes during the drag, and the value stays after a relaunch.
+- Set the Liquid Glass sliders of Deskdots and System Settings to the same value. The glass looks the same.
+- Turn the Auto box on again. The slider and the dots go back to the value of System Settings.
+- Select the Auto appearance and change the appearance in System Settings. The dots, the window and the Auto thumbnail change with it.
+- Point at each appearance. The help text agrees with the result.
 - In the settings, change the modifier keys and move a window with them. The old keys no longer move it.
 - Set the modifier keys to "Off". No key combination moves a window.
 
@@ -41,4 +56,4 @@ Scope: each change to the behavior of the app. Give the user only the checks tha
 - Quit and open the app. The tuned dot values stay.
 - Add a desktop in Mission Control while the dots show. The capsule has a dot for each desktop.
 - With two displays, swipe and click a dot on each one. The dots show on the display that moves, and the correct desktop opens.
-- Look at the capsule on a light and on a dark background. The current dot is easy to see on both.
+- Look at the capsule on a light and on a dark background, in Light and in Dark. The current dot is easy to see on all four.

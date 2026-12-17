@@ -20,6 +20,20 @@ import SkyLight
     }
   }
 
+  var appearance = AppearanceMode.load() { didSet { appearance.save() } }
+  var isChangingAppearance = false
+  var systemTheme = Theme.system
+
+  var glassTint: Double {
+    get { glassAmount }
+    set { useGlassTint(newValue) }
+  }
+
+  var isGlassAuto: Bool {
+    get { followsMacOSGlass }
+    set { useGlassTint(newValue ? nil : glassAmount) }
+  }
+
   var showsNumberedDesktopHelp = false
   private(set) var availableMoveKeys = MoveKeys.available()
   private(set) var opensAtLogin = SMAppService.mainApp.status == .enabled
@@ -27,11 +41,24 @@ import SkyLight
 
   @ObservationIgnored var onShowsDots: (() -> Void)?
   @ObservationIgnored var onMoveKeys: ((MoveKeys) -> Void)?
+  @ObservationIgnored var onAppearance: ((AppearanceMode) -> Void)?
   @ObservationIgnored private var lastCurrent: [String: Int] = [:]
+  @ObservationIgnored private var glassObservation: NSKeyValueObservation?
+  private var followsMacOSGlass = GlassTint.isAuto
+  private var glassAmount = UserDefaults.standard.glassTintAmount
 
   init() {
     showsDots = UserDefaults.standard.object(forKey: "showsDots") as? Bool ?? true
     lastCurrent = currentIDs
+    glassObservation = UserDefaults.standard.observe(\.glassTintAmount) { [weak self] _, _ in
+      Task { @MainActor in self?.glassAmount = UserDefaults.standard.glassTintAmount }
+    }
+  }
+
+  private func useGlassTint(_ amount: Double?) {
+    GlassTint.use(amount)
+    followsMacOSGlass = amount == nil
+    glassAmount = UserDefaults.standard.glassTintAmount
   }
 
   var activeDisplay: DisplaySpaces? {

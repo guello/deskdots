@@ -27,7 +27,7 @@ import SkyLight
   }
 }
 
-@MainActor final class OverlayWindow<Content: CALayer> {
+@MainActor final class OverlayWindow<Content: NSView> {
   private static var invisible: CGFloat { 0.001 }
 
   let panel: NSPanel
@@ -38,7 +38,7 @@ import SkyLight
 
   init(_ content: Content, level: NSWindow.Level) {
     self.content = content
-    panel = NSPanel(
+    panel = OverlayPanel(
       contentRect: NSRect(x: 0, y: 0, width: 1, height: 1),
       styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
     panel.isOpaque = false
@@ -51,10 +51,8 @@ import SkyLight
     panel.alphaValue = 0
     panel.setAccessibilityElement(false)
     let view = NSView()
-    let root = CALayer()
-    view.layer = root
     view.wantsLayer = true
-    root.addSublayer(content)
+    view.addSubview(content)
     panel.contentView = view
     panel.orderFrontRegardless()
   }
@@ -68,22 +66,23 @@ import SkyLight
   }
 
   func layOut(anchor: CGPoint, shift: CGFloat, scale: CGFloat, spring: CASpringAnimation? = nil) {
-    let start = content.presentation() ?? content
-    let changes = [
-      ("position", start.position as Any),
-      ("transform", start.transform as Any),
-    ]
-    content.position = CGPoint(x: anchor.x - rest.minX + shift, y: anchor.y - rest.minY)
-    content.transform = CATransform3DMakeScale(scale, scale, 1)
-    for (key, value) in changes {
-      guard let animation = spring?.copy() as? CASpringAnimation else {
-        content.removeAnimation(forKey: key)
-        continue
-      }
-      animation.keyPath = key
-      animation.fromValue = value
-      content.add(animation, forKey: key)
+    guard let root = panel.contentView?.layer else { return }
+    let center = CGPoint(x: anchor.x - rest.minX, y: anchor.y - rest.minY)
+    let size = content.frame.size
+    content.setFrameOrigin(
+      CGPoint(x: center.x - size.width / 2, y: center.y - size.height / 2))
+    var zoom = CATransform3DMakeTranslation(center.x + shift, center.y, 0)
+    zoom = CATransform3DScale(zoom, scale, scale, 1)
+    zoom = CATransform3DTranslate(zoom, -center.x, -center.y, 0)
+    let key = "sublayerTransform"
+    if let spring = spring?.copy() as? CASpringAnimation {
+      spring.keyPath = key
+      spring.fromValue = (root.presentation() ?? root).sublayerTransform
+      root.add(spring, forKey: key)
+    } else {
+      root.removeAnimation(forKey: key)
     }
+    root.sublayerTransform = zoom
   }
 
   func place(drop: CGFloat, alpha: Double, in frame: inout OverlayFrame) {

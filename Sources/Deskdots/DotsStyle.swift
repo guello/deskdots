@@ -8,7 +8,7 @@ import Observation
 
   nonisolated var id: String { rawValue }
 
-  var look: ReferenceWritableKeyPath<DotsStyle, DotLook> {
+  var look: WritableKeyPath<ThemeLook, DotLook> {
     switch self {
     case .inactive: \.inactive
     case .hovered: \.hovered
@@ -17,16 +17,23 @@ import Observation
   }
 }
 
+extension Theme {
+  @MainActor var look: ReferenceWritableKeyPath<DotsStyle, ThemeLook> {
+    self == .light ? \.light : \.dark
+  }
+}
+
 @MainActor @Observable final class DotsStyle {
   private static let defaultsKey = "style"
 
+  var theme = Theme.light
+  var light = ThemeLook.light
+  var dark = ThemeLook.dark
   var dot: Double = 6.5
   var spacing: Double = 7.5
   var notchGap: Double = 21
-  var capsule = CapsuleLook()
-  var inactive = DotLook(fill: .gray(1, 0.44))
-  var hovered = DotLook(fill: .gray(1, 0.7))
-  var active = DotLook(fill: .gray(1, 1))
+  var capsuleHeight: Double = 30
+  var capsulePadding: Double = 16
   var appearDuration: Double = 0.3
   var appearBounce: Double = 0.3
   var drop: Double = 21
@@ -37,9 +44,11 @@ import Observation
   var hoverDuration: Double = 0.25
   var hoverBounce: Double = 0.35
 
+  var look: ThemeLook { self[keyPath: theme.look] }
+
   func capsuleSize(count: Int) -> CGSize {
     let row = Double(count) * dot + Double(max(count - 1, 0)) * spacing
-    return CGSize(width: max(row + 2 * capsule.padding, capsule.height), height: capsule.height)
+    return CGSize(width: max(row + 2 * capsulePadding, capsuleHeight), height: capsuleHeight)
   }
 
   func load() {

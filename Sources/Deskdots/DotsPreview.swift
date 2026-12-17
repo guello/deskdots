@@ -6,7 +6,7 @@
     static let zoom: CGFloat = 2
 
     let looks: [DotLook]
-    let capsule: CapsuleLook
+    let height: Double
     let diameter: Double
     let spacing: CGFloat
 
@@ -14,7 +14,7 @@
 
     func updateNSView(_ view: PreviewView, context: Context) {
       view.looks = looks
-      view.look = capsule
+      view.height = height
       view.diameter = diameter
       view.spacing = spacing
       view.needsLayout = true
@@ -22,10 +22,11 @@
 
     final class PreviewView: NSView {
       var looks: [DotLook] = []
-      var look = CapsuleLook()
+      var height = 0.0
       var diameter = 0.0
       var spacing: CGFloat = 0
-      private let capsule = CapsuleLayer()
+      private let capsule = NSGlassEffectView()
+      private let row = NSView()
       private var dots: [DotLayer] = []
 
       override func makeBackingLayer() -> CALayer { CALayer() }
@@ -33,7 +34,8 @@
       override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
-        layer?.addSublayer(capsule)
+        row.wantsLayer = true
+        for view in [capsule, row] { addSubview(view) }
       }
 
       @available(*, unavailable)
@@ -44,14 +46,13 @@
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         let scale = (window?.backingScaleFactor ?? 2) * DotsPreview.zoom
-        let size = CGSize(
-          width: bounds.width / DotsPreview.zoom - look.height / 2, height: look.height)
-        capsule.render(look, size: size, scale: scale)
-        capsule.position = CGPoint(x: bounds.midX, y: bounds.midY)
-        capsule.transform = CATransform3DMakeScale(DotsPreview.zoom, DotsPreview.zoom, 1)
+        let glassHeight = height * DotsPreview.zoom
+        capsule.frame = bounds.insetBy(dx: glassHeight / 4, dy: (bounds.height - glassHeight) / 2)
+        capsule.cornerRadius = glassHeight / 2
+        row.frame = bounds
         while dots.count < looks.count {
           let dot = DotLayer()
-          layer?.addSublayer(dot)
+          row.layer?.addSublayer(dot)
           dots.append(dot)
         }
         let pitch = (bounds.width + spacing) / CGFloat(max(looks.count, 1))

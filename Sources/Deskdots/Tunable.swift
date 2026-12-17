@@ -8,8 +8,12 @@
   nonisolated var id: String { name }
 
   static var all: [Tunable] {
-    TunableSection.all.flatMap(\.items)
-      + DotState.allCases.flatMap { state in LookTunable.all.map { $0.tunable(for: state) } }
+    TunableSection.shared.flatMap(\.items)
+      + Theme.allCases.flatMap { theme in
+        DotState.allCases.flatMap { state in
+          LookTunable.all.map { $0.tunable(for: state, in: theme) }
+        }
+      }
   }
 }
 
@@ -20,10 +24,10 @@
   let step: Double
   let keyPath: WritableKeyPath<DotLook, Double>
 
-  func tunable(for state: DotState) -> Tunable {
+  func tunable(for state: DotState, in theme: Theme) -> Tunable {
     Tunable(
-      name: "\(state.rawValue.lowercased()).\(name)", label: label, range: range, step: step,
-      keyPath: state.look.appending(path: keyPath))
+      name: "\(theme.rawValue).\(state.rawValue.lowercased()).\(name)", label: label, range: range,
+      step: step, keyPath: theme.look.appending(path: state.look).appending(path: keyPath))
   }
 
   static let fillOpacity = LookTunable(
@@ -78,7 +82,7 @@
 
   nonisolated var id: String { title }
 
-  static var all: [TunableSection] {
+  static var shared: [TunableSection] {
     [
       TunableSection(
         title: "Layout",
@@ -88,36 +92,12 @@
           Tunable(
             name: "notchGap", label: "Distance from notch", range: 2...40, step: 0.5,
             keyPath: \.notchGap),
-        ]),
-      TunableSection(
-        title: "Capsule",
-        items: [
           Tunable(
-            name: "capsule.height", label: "Height", range: 12...48, step: 1,
-            keyPath: \.capsule.height),
+            name: "capsuleHeight", label: "Capsule height", range: 12...48, step: 1,
+            keyPath: \.capsuleHeight),
           Tunable(
-            name: "capsule.padding", label: "Side padding", range: 4...40, step: 1,
-            keyPath: \.capsule.padding),
-          Tunable(
-            name: "capsule.transparency", label: "Transparency", range: 0...1, step: 0.01,
-            keyPath: \.capsule.transparency),
-          Tunable(
-            name: "capsule.tint", label: "Tint (black to white)", range: 0...1, step: 0.01,
-            keyPath: \.capsule.tint),
-          Tunable(
-            name: "capsule.saturation", label: "Saturation", range: 0...3, step: 0.05,
-            keyPath: \.capsule.saturation),
-          Tunable(
-            name: "capsule.blur", label: "Blur", range: 0...12, step: 0.25, keyPath: \.capsule.blur),
-          Tunable(
-            name: "capsule.refraction", label: "Refraction", range: 0...1, step: 0.01,
-            keyPath: \.capsule.refraction),
-          Tunable(
-            name: "capsule.edgeLight", label: "Edge light", range: 0...1, step: 0.01,
-            keyPath: \.capsule.edgeLight),
-          Tunable(
-            name: "capsule.brightnessLimit", label: "Brightness limit", range: 0.4...1, step: 0.01,
-            keyPath: \.capsule.brightnessLimit),
+            name: "capsulePadding", label: "Capsule side padding", range: 4...40, step: 1,
+            keyPath: \.capsulePadding),
         ]),
       TunableSection(
         title: "Motion",

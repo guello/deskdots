@@ -13,6 +13,7 @@ import SwiftUI
   private let mover = WindowMover()
   private let monitor = SwitchMonitor()
   private let tracker = SlideTracker()
+  private let appearance = AppearanceSwitcher()
   private var settingsWindow: NSWindow?
   private var tuningWindow: NSWindow?
   private var trip: Trip?
@@ -30,7 +31,16 @@ import SwiftUI
     monitor.onTrigger = { [weak self] in self?.switchDidStart() }
     monitor.onSwipe = { [weak self] phase in self?.swipeDidChange(phase) }
     tracker.onMove = { [weak self] displayID, index in self?.slideDidMove(displayID, to: index) }
-    store.onShowsDots = { [weak self] in self?.updateServices() }
+    store.onShowsDots = { [weak self] in
+      self?.updateServices()
+      self?.updateHold()
+    }
+    store.onAppearance = { [weak self] mode in self?.appearance.fade(to: mode) }
+    appearance.onChange = { [weak self] theme in
+      self?.hud.style.theme = theme
+      self?.store.systemTheme = .system
+    }
+    appearance.use(store.appearance)
     hud.onSelect = { [weak self] space, display in self?.select(space, on: display) }
     hud.menu = makeContextMenu()
     NSApp.mainMenu = makeMainMenu()
@@ -55,7 +65,10 @@ import SwiftUI
     store.refreshSystemState()
     updateServices()
     monitor.reloadShortcuts()
+    updateHold()
   }
+
+  func applicationDidResignActive(_ notification: Notification) { updateHold() }
 
   func applicationWillTerminate(_ notification: Notification) {
     mover.release()
@@ -78,6 +91,13 @@ import SwiftUI
     guard !store.showsDots else { return }
     tuningWindow?.close()
     hud.dismiss()
+  }
+
+  private func updateHold() {
+    guard store.showsDots, NSApp.isActive, settingsWindow != nil || tuningWindow != nil,
+      let display = store.activeDisplay
+    else { return hud.release() }
+    hud.hold(on: display)
   }
 
   @objc private func trustDidChange() {
@@ -221,6 +241,7 @@ import SwiftUI
   @objc private func screensDidChange() {
     _ = store.refresh()
     updateServices()
+    updateHold()
   }
 
   @objc private func showSettings() {
@@ -309,6 +330,7 @@ import SwiftUI
     NSApp.setActivationPolicy(.regular)
     NSApp.activate()
     window.makeKeyAndOrderFront(nil)
+    updateHold()
   }
 
   private func center(_ window: NSWindow) {
@@ -327,8 +349,6 @@ import SwiftUI
           content: DotsTuningView(style: hud.style) { [weak self] step in self?.previewDots(step) }
         )
       tuningWindow = window
-      hud.isHeld = true
-      previewDots(0)
       present(window)
     }
 
@@ -343,11 +363,11 @@ import SwiftUI
     guard let window = notification.object as? NSWindow else { return }
     if window === tuningWindow {
       tuningWindow = nil
-      hud.isHeld = false
       if NSColorPanel.sharedColorPanelExists { NSColorPanel.shared.close() }
     } else {
       settingsWindow = nil
     }
+    updateHold()
     if settingsWindow == nil, tuningWindow == nil { NSApp.setActivationPolicy(.accessory) }
   }
 }

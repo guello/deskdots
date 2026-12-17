@@ -15,13 +15,23 @@ struct SettingsView: View {
       Section {
         Toggle("Show dots when switching desktop", isOn: $store.showsDots)
           .tint(.logo)
-        #if TUNING
-          if store.showsDots {
+        if store.showsDots {
+          AppearancePicker(store: store)
+          LabeledContent("Liquid Glass") {
+            HStack(spacing: 14) {
+              Toggle("Auto", isOn: $store.isGlassAuto)
+                .toggleStyle(.checkbox)
+                .tint(.logo)
+                .help("Automatically adjusts Liquid Glass to match System Settings.")
+              glassSlider
+            }
+          }
+          #if TUNING
             LabeledContent("Dots style") {
               Button("Tune…") { onTune() }
             }
-          }
-        #endif
+          #endif
+        }
         Toggle(
           "Open at login",
           isOn: Binding(get: { store.opensAtLogin }, set: { store.setOpensAtLogin($0) })
@@ -80,8 +90,28 @@ struct SettingsView: View {
       }
     }
     .formStyle(.grouped)
-    .frame(width: 440)
+    .frame(width: 500)
     .fixedSize(horizontal: false, vertical: true)
+  }
+
+  private var glassSlider: some View {
+    Slider(value: $store.glassTint, in: 0...1) {
+      Text("Liquid Glass Tint Amount")
+    } minimumValueLabel: {
+      Image(systemName: "capsule.on.rectangle.liquid.glass")
+        .environment(\.symbolVariants, .none)
+    } maximumValueLabel: {
+      Image(systemName: "capsule.on.rectangle")
+        .environment(\.symbolVariants, .fill)
+    } ticks: {
+      SliderTick(0)
+      SliderTick(0.5)
+      SliderTick(1)
+    }
+    .labelsHidden()
+    .tint(.logo)
+    .foregroundStyle(.secondary)
+    .frame(width: 268)
   }
 
   private var moveKeys: [MoveKeys] {

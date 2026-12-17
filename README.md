@@ -9,6 +9,7 @@
 - `⌃⌥←` and `⌃⌥→` move the focused window to the previous or next desktop. `⌃⌥1` to `⌃⌥9` move it to desktop N. You can change `⌃⌥` in the settings, or turn the shortcuts off.
 - The Mac beeps when Deskdots cannot move the window, for example a full-screen window, or when desktop N is on another display.
 - Right-click the dots for the settings. When the dots are hidden or off, open Deskdots again from Spotlight or Finder.
+- The dots and the settings follow the appearance and the Liquid Glass setting of macOS. In the settings, you can select Light or Dark, or your own Liquid Glass value.
 - The app opens at login. You can turn this off in the settings.
 
 ## Install

@@ -27,19 +27,19 @@ private struct ScreenShape: Equatable {
 }
 
 @MainActor private struct Dot {
-  let windows: [OverlayWindow<DotLayer>]
+  let windows: [OverlayWindow<DotView>]
   var activation = Spring(0)
   var hover = Spring(0)
 
   var isSettled: Bool { activation.isSettled && hover.isSettled }
 
-  func alphas(_ style: DotsStyle) -> [Double] {
+  func alphas(_ look: ThemeLook) -> [Double] {
     let active = min(max(activation.value, 0), 1)
     let hovered = (1 - active) * min(max(hover.value, 0), 1)
     let inactive = 1 - active - hovered
-    let behindActive = 1 - active * style.active.fill.opacity
+    let behindActive = 1 - active * look.active.fill.opacity
     let hoveredAlpha = behindActive > 0 ? hovered / behindActive : 0
-    let behindBoth = behindActive * (1 - hoveredAlpha * style.hovered.fill.opacity)
+    let behindBoth = behindActive * (1 - hoveredAlpha * look.hovered.fill.opacity)
     let inactiveAlpha = behindBoth > 0 ? inactive / behindBoth : 0
     return [inactiveAlpha, hoveredAlpha, active]
   }
@@ -67,19 +67,17 @@ private final class HitView: NSView {
 @MainActor final class DesktopHUD {
   private static let hoverIndexDuration = 0.15
   private static let lightDuration = 0.05
+  private static let glassMargin = 24.0
 
   let style = DotsStyle()
   var onSelect: ((Space, DisplaySpaces) -> Void)?
   var menu: NSMenu?
-  var isHeld = false {
-    didSet { if isHeld { hideTask?.cancel() } else if isShown { scheduleHide() } }
-  }
 
   private let level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.overlayWindow)))
   private let space: UInt64
   private let hitPanel: NSPanel
   private let hitView = HitView()
-  private let capsule: OverlayWindow<CapsuleLayer>
+  private let capsule: OverlayWindow<NSGlassEffectView>
   private var dots: [Dot] = []
   private var presence = Spring(0)
   private var zoom = 1.0
@@ -89,6 +87,8 @@ private final class HitView: NSView {
   private var isShown = false
   private var isHovered = false
   private var isMenuOpen = false
+  private var isHeld = false
+  private var lingerEnd: CFTimeInterval = 0
   private var hoveredIndex: Int?
   private var hideTask: Task<Void, Never>?
   private var replayTask: Task<Void, Never>?
@@ -102,7 +102,7 @@ private final class HitView: NSView {
     space = SLSSpaceCreate(connection, 1, 0)
     SLSSpaceSetAbsoluteLevel(connection, space, 1)
     SLSShowSpaces(connection, [NSNumber(value: space)] as CFArray)
-    capsule = OverlayWindow(CapsuleLayer(), level: level)
+    capsule = OverlayWindow(NSGlassEffectView(), level: level)
     hitPanel = NSPanel(
       contentRect: NSRect(x: 0, y: 0, width: 1, height: 1),
       styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
@@ -170,6 +170,20 @@ private final class HitView: NSView {
 
   func isShowing(_ displayID: String) -> Bool { isShown && display?.id == displayID }
 
+  func hold(on display: DisplaySpaces) {
+    isHeld = true
+    let keepsCurrent = isShowing(display.id) && dots.count == display.spaces.count
+    show(
+      keepsCurrent ? current : display.currentIndex, on: display, linger: remainingLinger)
+  }
+
+  func release() {
+    guard isHeld else { return }
+    isHeld = false
+    guard isShown, !isMenuOpen else { return }
+    if remainingLinger > 0 { scheduleHide(after: remainingLinger) } else { dismiss() }
+  }
+
   func dismiss() {
     hideTask?.cancel()
     hide()
@@ -191,6 +205,7 @@ private final class HitView: NSView {
     }
   }
 
+  private var remainingLinger: Double { max(lingerEnd - CACurrentMediaTime(), 0) }
   private var reducesMotion: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
   private var rowCenterY: CGFloat { shape.menuBarBottom - style.notchGap }
 
@@ -221,8 +236,9 @@ private final class HitView: NSView {
 
   private func scheduleHide(after delay: Double? = nil) {
     hideTask?.cancel()
-    guard !isHeld, !isMenuOpen else { return }
     let linger = delay ?? style.linger
+    lingerEnd = CACurrentMediaTime() + linger
+    guard !isHeld, !isMenuOpen else { return }
     hideTask = Task { [weak self] in
       try? await Task.sleep(for: .seconds(linger), tolerance: .milliseconds(50))
       guard let self, !Task.isCancelled else { return }
@@ -242,7 +258,7 @@ private final class HitView: NSView {
     var added: [NSWindow] = []
     while dots.count < count {
       let windows = DotState.allCases.indices.map {
-        OverlayWindow(DotLayer(), level: NSWindow.Level(rawValue: level.rawValue + $0 + 1))
+        OverlayWindow(DotView(), level: NSWindow.Level(rawValue: level.rawValue + $0 + 1))
       }
       dots.append(Dot(windows: windows))
       added += windows.map(\.panel)
@@ -259,6 +275,7 @@ private final class HitView: NSView {
 
   private func observeStyle() {
     withObservationTracking {
+      _ = style.theme
       for item in Tunable.all { _ = style[keyPath: item.keyPath] }
     } onChange: { [weak self] in
       Task { @MainActor in
@@ -275,17 +292,21 @@ private final class HitView: NSView {
     CATransaction.begin()
     CATransaction.setDisableActions(true)
     let size = style.capsuleSize(count: dots.count)
+    let look = style.look
     capsule.setFrame(
-      size: windowSize(width: size.width / 2, height: size.height / 2), anchor: anchor(at: 0))
-    capsule.content.render(style.capsule, size: size, scale: shape.scale)
+      size: windowSize(
+        width: size.width / 2 + Self.glassMargin, height: size.height / 2 + Self.glassMargin),
+      anchor: anchor(at: 0))
+    capsule.content.setFrameSize(size)
+    capsule.content.cornerRadius = size.height / 2
     for (index, dot) in dots.enumerated() {
       let offset = offset(of: index)
-      for (window, look) in zip(dot.windows, [style.inactive, style.hovered, style.active]) {
+      for (window, look) in zip(dot.windows, [look.inactive, look.hovered, look.active]) {
         let reach = look.reach(diameter: style.dot)
         window.setFrame(
           size: windowSize(width: reach, height: reach, shift: abs(offset)),
           anchor: anchor(at: offset))
-        window.content.render(look, diameter: style.dot, scale: shape.scale)
+        window.content.dot.render(look, diameter: style.dot, scale: shape.scale)
       }
     }
     layOut()
@@ -350,10 +371,11 @@ private final class HitView: NSView {
   private func apply() {
     let shown = min(max(presence.value, 0), 1)
     let drop = reducesMotion ? 0 : (1 - presence.value) * style.drop
+    let look = style.look
     var frame = OverlayFrame(screenTop: shape.top)
     capsule.place(drop: drop, alpha: shown, in: &frame)
     for dot in dots {
-      for (window, alpha) in zip(dot.windows, dot.alphas(style)) {
+      for (window, alpha) in zip(dot.windows, dot.alphas(look)) {
         window.place(drop: drop, alpha: alpha * shown, in: &frame)
       }
     }

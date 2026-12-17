@@ -41,10 +41,13 @@ Before you start a task, read the file in each row that applies:
 
 ## Settings and dot style
 
-- `DotsStyle.swift` holds the default of each dot setting, with one `DotLook` for each state.
-- `DotLook.swift` holds the defaults that all states share, such as `borderWidth` and `shadowBlur`.
-- `CapsuleLook` in `CapsuleLayer.swift` holds the defaults of the glass capsule behind the dots.
+- `ThemeLook.swift` holds the light and the dark look: one `DotLook` for each dot state.
+- The capsule is an `NSGlassEffectView`, so that its glass is the glass of macOS. Give it no color, filter or tuned value of our own.
+- `DotsStyle.swift` holds the settings that both themes share, such as sizes and timing. `DotLook.swift` holds the defaults that all states share.
 - A new setting also needs a `Tunable` entry in `Tunable.swift`, or a `LookTunable` entry when each state has its own value.
+- `AppearanceSwitcher` selects the theme. It is the only code that sets `NSApp.appearance`.
+- The Appearance and Liquid Glass rows copy System Settings, so compare a change to them with that pane.
+- `GlassTint` saves the Liquid Glass value under `NSGlassTintAmount`, the key of macOS, in the defaults of this app. With Auto, the key is absent and macOS gives the value.
 - The Tune window is an internal tool. Keep its code inside `#if TUNING`, and do not document it as a feature of the public version.
 - Saved slider values win over the defaults, so a changed default can show no effect on this Mac.
 - Never delete the saved `style` values without a question first: they are the tuning of the user.

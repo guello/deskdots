@@ -14,7 +14,7 @@
       Form {
         Section("States") { states }
 
-        ForEach(TunableSection.all) { section in
+        ForEach(TunableSection.shared) { section in
           Section(section.title) {
             ForEach(section.items) { item in
               LabeledContent(item.label) { slider(item).frame(width: 260) }
@@ -68,10 +68,10 @@
       GridRow {
         Text(label)
         DotsPreview(
-          looks: DotState.allCases.map { style[keyPath: $0.look] }, capsule: style.capsule,
-          diameter: style.dot, spacing: Self.columnSpacing
+          looks: DotState.allCases.map { style.look[keyPath: $0.look] },
+          height: style.capsuleHeight, diameter: style.dot, spacing: Self.columnSpacing
         )
-        .frame(height: style.capsule.height * DotsPreview.zoom + 16)
+        .frame(height: style.capsuleHeight * DotsPreview.zoom + 16)
         .background(background, in: .rect(cornerRadius: 8))
         .gridCellColumns(DotState.allCases.count)
         .accessibilityHidden(true)
@@ -84,7 +84,8 @@
         ForEach(DotState.allCases) { state in
           ColorPicker(
             "\(state.rawValue) \(item.label)",
-            selection: binding(for: state.look.appending(path: item.keyPath)),
+            selection: binding(
+              for: style.theme.look.appending(path: state.look).appending(path: item.keyPath)),
             supportsOpacity: false
           )
           .labelsHidden()
@@ -97,7 +98,7 @@
       GridRow {
         Text(item.label)
         ForEach(DotState.allCases) { state in
-          slider(item.tunable(for: state))
+          slider(item.tunable(for: state, in: style.theme))
             .frame(width: Self.columnWidth)
         }
       }
@@ -137,15 +138,11 @@
     }
 
     private func copyValues() {
-      let items = TunableSection.all.flatMap(\.items)
-      let numbers = items.filter { !$0.name.contains(".") }.map {
+      let numbers = TunableSection.shared.flatMap(\.items).map {
         "  var \($0.name): Double = \(Self.format(style[keyPath: $0.keyPath]))"
       }
-      let capsule = items.filter { $0.name.contains(".") }.map {
-        "\($0.name.split(separator: ".")[1]): \(Self.format(style[keyPath: $0.keyPath]))"
-      }
       let looks = DotState.allCases.map { state in
-        let look = style[keyPath: state.look]
+        let look = style.look[keyPath: state.look]
         let fields = [
           "fill: \(Self.code(look.fill))",
           "size: \(Self.format(look.size))",
@@ -154,12 +151,13 @@
           "shadow: \(Self.code(look.shadow))",
           "shadowBlur: \(Self.format(look.shadowBlur))",
         ]
-        return "  var \(state.rawValue.lowercased()) = DotLook(\(fields.joined(separator: ", ")))"
+        return "\(state.rawValue.lowercased()): DotLook(\(fields.joined(separator: ", ")))"
       }
+      let theme =
+        "  static let \(style.theme.rawValue) = ThemeLook(\(looks.joined(separator: ", ")))"
       NSPasteboard.general.clearContents()
-      let lines =
-        numbers + ["  var capsule = CapsuleLook(\(capsule.joined(separator: ", ")))"] + looks
-      NSPasteboard.general.setString(lines.joined(separator: "\n"), forType: .string)
+      NSPasteboard.general.setString(
+        (numbers + [theme]).joined(separator: "\n"), forType: .string)
     }
 
     private static func code(_ color: DotColor) -> String {
