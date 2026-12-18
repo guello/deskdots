@@ -82,6 +82,8 @@
 
   nonisolated var id: String { title }
 
+  static let entryTitle = "Entry and exit"
+
   static var shared: [TunableSection] {
     [
       TunableSection(
@@ -106,6 +108,12 @@
             name: "changeDuration", label: "Fade duration (s)", range: 0.05...1, step: 0.01,
             keyPath: \.changeDuration),
           Tunable(
+            name: "linger", label: "Visible for (s)", range: 0.5...6, step: 0.1, keyPath: \.linger),
+        ]),
+      TunableSection(
+        title: entryTitle,
+        items: [
+          Tunable(
             name: "appearDuration", label: "Appear duration (s)", range: 0.1...1.2, step: 0.01,
             keyPath: \.appearDuration),
           Tunable(
@@ -117,7 +125,8 @@
             name: "hideDuration", label: "Hide duration (s)", range: 0.1...1.2, step: 0.01,
             keyPath: \.hideDuration),
           Tunable(
-            name: "linger", label: "Visible for (s)", range: 0.5...6, step: 0.1, keyPath: \.linger),
+            name: "hideBounce", label: "Hide bounce", range: 0...0.6, step: 0.01,
+            keyPath: \.hideBounce),
         ]),
       TunableSection(
         title: "Hover zoom",

@@ -9,6 +9,7 @@ Scope: each change to the behavior of the app. Give the user only the checks tha
 - Press `⌃→` and `⌃←` quickly in turn. The current dot stays with the desktop, also when the system ignores a press.
 - Swipe on the trackpad past the middle and go back. The current dot changes at the middle and returns.
 - Swipe quickly several times without a pause. The current dot goes to each desktop in order and never jumps back.
+- In the Tune window, select each Entry and exit effect and click Replay. Popover fades in and out in place, HUD fades in with a short drop, and the sliders of both are dimmed. Custom drops from the notch with the slider values.
 - Press `⌃⌥→` and `⌃⌥2` in a window that covers the top of the screen. The dots stay visible above the moving window.
 - Press `⌃⌥→` two times quickly. The window goes two desktops to the right, and the pointer returns.
 - Press `⌃⌥→` on the last desktop. The Mac beeps at once, and the pointer does not move.

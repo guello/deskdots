@@ -16,6 +16,7 @@
 
         ForEach(TunableSection.shared) { section in
           Section(section.title) {
+            if section.id == TunableSection.entryTitle { entryPicker }
             ForEach(section.items) { item in
               LabeledContent(item.label) { slider(item).frame(width: 260) }
             }
@@ -104,21 +105,34 @@
       }
     }
 
+    private var entryPicker: some View {
+      Picker("Effect", selection: Binding(get: { style.entry }, set: { style.entry = $0 })) {
+        ForEach(EntryMotion.allCases) { motion in
+          Text(motion.title).tag(motion)
+        }
+      }
+    }
+
     private func slider(_ item: Tunable) -> some View {
-      HStack {
+      let preset = style.entry.preset.flatMap { curve in
+        EntryCurve.field(named: item.name).map { curve[keyPath: $0] }
+      }
+      let value = preset ?? style[keyPath: item.keyPath]
+      return HStack {
         Slider(
           value: Binding(
-            get: { style[keyPath: item.keyPath] },
+            get: { value },
             set: { style[keyPath: item.keyPath] = ($0 / item.step).rounded() * item.step }),
           in: item.range
         ) { Text(item.label) }
         .labelsHidden()
         .tint(.logo)
-        Text(style[keyPath: item.keyPath], format: .number.precision(.fractionLength(0...3)))
+        Text(value, format: .number.precision(.fractionLength(0...3)))
           .monospacedDigit()
           .foregroundStyle(.secondary)
           .frame(width: 44, alignment: .trailing)
       }
+      .disabled(preset != nil)
     }
 
     private func binding(for keyPath: ReferenceWritableKeyPath<DotsStyle, DotColor>) -> Binding<
@@ -155,9 +169,10 @@
       }
       let theme =
         "  static let \(style.theme.rawValue) = ThemeLook(\(looks.joined(separator: ", ")))"
+      let entry = "  var entry = EntryMotion.\(style.entry)"
       NSPasteboard.general.clearContents()
       NSPasteboard.general.setString(
-        (numbers + [theme]).joined(separator: "\n"), forType: .string)
+        (numbers + [entry, theme]).joined(separator: "\n"), forType: .string)
     }
 
     private static func code(_ color: DotColor) -> String {

@@ -207,7 +207,7 @@ private final class HitView: NSView {
     }
     guard isShown else { return show(display.currentIndex, on: display) }
     hide()
-    let delay = style.hideDuration + 0.15
+    let delay = style.curve.hideDuration + 0.15
     replayTask = Task { [weak self] in
       try? await Task.sleep(for: .seconds(delay))
       guard let self, !Task.isCancelled else { return }
@@ -237,9 +237,11 @@ private final class HitView: NSView {
       capsule.forgetDrop()
       for window in dots.flatMap(\.windows) { window.forgetDrop() }
       hitPanel.setFrame(hitRect, display: false)
-      presence.animate(to: 1, duration: style.appearDuration, bounce: style.appearBounce)
+      let curve = style.curve
+      presence.animate(to: 1, duration: curve.appearDuration, bounce: curve.appearBounce)
     } else {
-      presence.animate(to: 0, duration: style.hideDuration)
+      let curve = style.curve
+      presence.animate(to: 0, duration: curve.hideDuration, bounce: curve.hideBounce)
     }
     startDriver()
   }
@@ -287,6 +289,7 @@ private final class HitView: NSView {
   private func observeStyle() {
     withObservationTracking {
       _ = style.theme
+      _ = style.entry
       for item in Tunable.all { _ = style[keyPath: item.keyPath] }
     } onChange: { [weak self] in
       Task { @MainActor in
@@ -383,7 +386,7 @@ private final class HitView: NSView {
 
   private func apply() {
     let shown = min(max(presence.value, 0), 1)
-    let drop = reducesMotion ? 0 : (1 - presence.value) * style.drop
+    let drop = reducesMotion ? 0 : (1 - presence.value) * style.curve.drop
     let look = style.look
     var frame = OverlayFrame(screenTop: shape.top)
     capsule.place(drop: drop, alpha: shown, in: &frame)

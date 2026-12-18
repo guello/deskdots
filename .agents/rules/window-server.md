@@ -46,6 +46,16 @@ A click on a dot starts a `Trip`. The first measured slide lights the clicked do
 - `DesktopHUD.hold` keeps the dots on screen while the settings or the Tune window is open and Deskdots is the active app.
 - `DesktopHUD.release` hides the dots at once. When a switch showed them less than the linger time ago, they first stay for the rest of it.
 
+## Entry and exit
+
+- The Popover effect copies `NSPopover` of macOS 27. AppKit runs it as an `_NSWindowTransformAnimation` of type 18 to show and type 19 to close.
+- It changes only the window alpha. The window transform stays identity, and AppKit adds no layer animation.
+- Its springs are 0.32 s with bounce 0.2 to show, and 0.35 s with bounce 0.15 to close. `Spring` uses the stiffness and damping formula of `CASpringAnimation`, so the values need no conversion.
+- To read them again, hook `startAnimation` of `_NSWindowTransformAnimation` in a test app and read its `caAnimation`.
+- The HUD effect copies the volume HUD of macOS 27. It runs in another process, so its values come from a 120 fps screen recording of six shows.
+- The HUD fades in with a spring of 0.65 s and bounce 0.15, and comes down 3.3 points. It fades out with 0.32 s and bounce 0.04, and goes up again.
+- Its move settles faster than its fade, and it also scales from 0.955. `DesktopHUD` has one spring for the fade and the drop, and the window server shows no scale during a slide, so the app copies only the fade.
+
 ## Slide tracker
 
 - Each desktop and each full-screen space has eight 1-point windows at the top edge. Their occlusion changes give the slide position in real time.
